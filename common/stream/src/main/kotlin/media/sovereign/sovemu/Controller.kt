@@ -35,6 +35,8 @@ import media.sovereign.sovemu.core.Identify
 import media.sovereign.sovemu.core.InputDeviceInfo
 import media.sovereign.sovemu.core.InputMixer
 import media.sovereign.sovemu.core.Keys
+import media.sovereign.sovemu.core.LatencyCheck
+import media.sovereign.sovemu.core.LatencyCheckDefaults
 import media.sovereign.sovemu.core.Protocol
 import media.sovereign.sovemu.core.RebindCapture
 import media.sovereign.sovemu.core.axisInputs
@@ -381,6 +383,7 @@ class Controller {
     /** Lets go of everything (leaving the game). */
     fun clear() {
         cancelCapture()
+        cancelLatencyCheck()
         mixer.release()
         toGame = true
     }
@@ -537,17 +540,92 @@ class Controller {
         return true
     }
 
-    /** Called first for every motion event: a pad's trigger or hat can be captured too. */
+    /**
+     * Called first for every motion event: a pad's trigger or hat can be captured too, and a
+     * controller being checked ([startLatencyCheck]) gives its reports to the check alone.
+     */
     fun captureMotion(event: MotionEvent): Boolean {
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return false
+        latency?.let { run ->
+            if (event.deviceId == run.device) {
+                // Android batches a joystick's reports into one event: each keeps its own time.
+                for (i in 0 until event.historySize) run.check.add(event.getHistoricalEventTime(i))
+                run.check.add(event.eventTime, now() - event.eventTime)
+                return true
+            }
+        }
         heldAxes[event.deviceId] = axes(event)
         if (capture == null) return false
         evaluate()
         return true
     }
 
+    // --- Checking a controller's report rate ---------------------------------------------------
+
+    private class LatencyRun(
+        val device: Int,
+        val startedMs: Long,
+        val onDone: (LatencyCheck.Result?) -> Unit,
+    ) {
+        val check = LatencyCheck()
+    }
+
+    @Volatile private var latency: LatencyRun? = null
+    private val latencyTick = object : Runnable {
+        override fun run() {
+            val run = latency ?: return
+            val now = now()
+            val waitedTooLong = run.check.startedAtMs == null &&
+                now - run.startedMs >= LatencyCheckDefaults.START_TIMEOUT_MS
+            if (run.check.done(now) || waitedTooLong) {
+                latency = null
+                run.onDone(run.check.result())
+            } else {
+                main.postDelayed(this, LATENCY_TICK_MS)
+            }
+        }
+    }
+
+    /**
+     * Whether [device] has an analog stick or trigger: only those report continuously while
+     * moved, which is what [startLatencyCheck] times.
+     */
+    fun hasAnalog(device: Int): Boolean {
+        val d = InputDevice.getDevice(device) ?: return false
+        return ANALOG_AXES.any { d.getMotionRange(it, InputDevice.SOURCE_JOYSTICK) != null }
+    }
+
+    /**
+     * Times how often [device] reports while its stick is moved ([LatencyCheck]): its motion
+     * events go to the check alone until it ends, 3 s after the first or after 10 s without one.
+     * [onDone] runs on the main thread, with null when there was too little movement to tell.
+     */
+    fun startLatencyCheck(device: Int, onDone: (LatencyCheck.Result?) -> Unit) {
+        latency = LatencyRun(device, now(), onDone)
+        main.removeCallbacks(latencyTick)
+        main.postDelayed(latencyTick, LATENCY_TICK_MS)
+    }
+
+    fun cancelLatencyCheck() {
+        latency = null
+        main.removeCallbacks(latencyTick)
+    }
+
     companion object {
         private const val TAG = "SovEmu.Input"
+        private const val LATENCY_TICK_MS = 100L
+
+        /** The axes of sticks and analog triggers (not the hat, which is the D-pad). */
+        private val ANALOG_AXES = intArrayOf(
+            MotionEvent.AXIS_X,
+            MotionEvent.AXIS_Y,
+            MotionEvent.AXIS_Z,
+            MotionEvent.AXIS_RZ,
+            MotionEvent.AXIS_LTRIGGER,
+            MotionEvent.AXIS_RTRIGGER,
+            MotionEvent.AXIS_GAS,
+            MotionEvent.AXIS_BRAKE,
+        )
         private const val DEADZONE = 0.15f
 
         /** A stick axis (−1..1) in libretro's range, with the dead zone taken out. */
