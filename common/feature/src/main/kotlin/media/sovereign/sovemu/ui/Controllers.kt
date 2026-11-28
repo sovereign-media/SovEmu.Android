@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,6 +58,7 @@ import media.sovereign.sovemu.core.ControllerSettingsModel
 import media.sovereign.sovemu.core.Controllers
 import media.sovereign.sovemu.core.Identify
 import media.sovereign.sovemu.core.InputDeviceInfo
+import media.sovereign.sovemu.core.LatencyCheck
 import media.sovereign.sovemu.core.Mapping
 import media.sovereign.sovemu.core.MappingBook
 import media.sovereign.sovemu.core.MappingScope
@@ -170,6 +173,15 @@ private fun ColumnScope.DeviceList(
 
     /** Controllers *Identify* could neither rumble nor light up on this device: each says why. */
     var cannot by remember { mutableStateOf(emptySet<Int>()) }
+
+    /** Each controller's *Check latency*, while it runs and once it has said. */
+    var checks by remember { mutableStateOf(emptyMap<Int, LatencyUi>()) }
+    val checking = checks.entries.firstOrNull { it.value == LatencyUi.Measuring }?.key
+    BackHandler(enabled = checking != null) {
+        controller.cancelLatencyCheck()
+        checks = checks - checking!!
+    }
+    DisposableEffect(controller) { onDispose { controller.cancelLatencyCheck() } }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -290,7 +302,27 @@ private fun ColumnScope.DeviceList(
                             )
                         }
                     }
+                    if (!d.isKeyboard) {
+                        Spacer(Modifier.weight(1f))
+                        SovButton(
+                            "Check latency",
+                            {
+                                if (!controller.hasAnalog(d.device)) {
+                                    checks = checks + (d.device to LatencyUi.NoAnalog)
+                                } else if (checking == null) {
+                                    checks = checks + (d.device to LatencyUi.Measuring)
+                                    controller.startLatencyCheck(d.device) { result ->
+                                        checks = checks + (d.device to LatencyUi.Done(result))
+                                    }
+                                }
+                            },
+                            variant = Variant.Glass,
+                            icon = Lucide.Gauge,
+                            large = false,
+                        )
+                    }
                 }
+                checks[d.device]?.let { LatencyPanel(it) }
             }
         }
     }
@@ -304,6 +336,64 @@ private fun ColumnScope.DeviceList(
         icon = Lucide.Check,
     )
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+}
+
+/** Where one controller's *Check latency* is. */
+internal sealed interface LatencyUi {
+    data object Measuring : LatencyUi
+    data object NoAnalog : LatencyUi
+
+    /** Finished: null when there was too little movement to time. */
+    data class Done(val result: LatencyCheck.Result?) : LatencyUi
+}
+
+/** *Check latency*'s instruction or result, always with what the numbers can and can't say. */
+@Composable
+internal fun LatencyPanel(state: LatencyUi) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        when (state) {
+            LatencyUi.Measuring -> Text(
+                LatencyCheck.INSTRUCTION,
+                color = Color.White,
+                fontSize = 14.sp,
+            )
+
+            LatencyUi.NoAnalog -> Text(
+                LatencyCheck.NO_ANALOG,
+                color = Sov.Amber200,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+
+            is LatencyUi.Done -> {
+                val result = state.result
+                if (result == null) {
+                    Text(
+                        LatencyCheck.TOO_FEW,
+                        color = Sov.Amber200,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                } else {
+                    Text(
+                        result.summary,
+                        color = when (result.verdict) {
+                            LatencyCheck.Verdict.Good -> Color.White
+                            LatencyCheck.Verdict.Ok -> Sov.Slate300
+                            LatencyCheck.Verdict.Slow -> Sov.Amber200
+                        },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 19.sp,
+                    )
+                    Text(result.detail, color = Sov.Slate400, fontSize = 12.sp)
+                }
+            }
+        }
+        if (state != LatencyUi.NoAnalog) {
+            Text(LatencyCheck.HELP, color = Sov.Muted, fontSize = 12.sp, lineHeight = 17.sp)
+        }
+    }
 }
 
 /**
