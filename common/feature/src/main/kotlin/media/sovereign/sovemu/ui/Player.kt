@@ -581,11 +581,10 @@ fun PlayerScreen(
                 },
                 displayFilter = displayFilter,
                 onDisplayFilter = { filter ->
-                    // Back to the game, which shows it from its next frame (a paused game
-                    // sends none), as the web client does.
+                    // The menu stays open, back on its main page. The game shows the filter
+                    // from its next frame (a paused game sends none until it resumes).
                     model.setDisplayFilter(filter)
                     toast = filter.label
-                    menuOpen = false
                 },
                 stats = stats,
                 onStatsChange = onStatsChange,
@@ -632,6 +631,12 @@ private fun InGameMenu(
     modifier: Modifier = Modifier,
 ) {
     var page by remember { mutableStateOf(MenuPage.Main) }
+    // The page the main page was come back to from, whose row then takes the focus (not Resume).
+    var cameFrom by remember { mutableStateOf<MenuPage?>(null) }
+    fun back() {
+        cameFrom = page
+        page = MenuPage.Main
+    }
     var slots by remember { mutableStateOf<List<SaveSlot>?>(null) }
     LaunchedEffect(page) {
         if (page == MenuPage.Save || page == MenuPage.Load) {
@@ -639,7 +644,7 @@ private fun InGameMenu(
             slots = saves()
         }
     }
-    BackHandler(enabled = page != MenuPage.Main) { page = MenuPage.Main }
+    BackHandler(enabled = page != MenuPage.Main) { back() }
 
     val first = remember { FocusRequester() }
     LaunchedEffect(page, slots == null) {
@@ -683,10 +688,11 @@ private fun InGameMenu(
             }
             when (page) {
                 MenuPage.Main -> {
+                    val backFromFilter = cameFrom == MenuPage.Filter
                     MenuItem(
                         "Resume",
                         Lucide.Play,
-                        Modifier.focusRequester(first),
+                        if (backFromFilter) Modifier else Modifier.focusRequester(first),
                         onClick = onResume,
                     )
                     MenuItem("Save state", Lucide.Check, onClick = { page = MenuPage.Save })
@@ -703,6 +709,7 @@ private fun InGameMenu(
                     MenuItem(
                         "Display filter",
                         Lucide.Monitor,
+                        if (backFromFilter) Modifier.focusRequester(first) else Modifier,
                         detail = displayFilter.label,
                         onClick = { page = MenuPage.Filter },
                     )
@@ -727,7 +734,11 @@ private fun InGameMenu(
                 MenuPage.Filter -> DisplayFilterChoices(
                     displayFilter,
                     Modifier.focusRequester(first),
-                    onPick = onDisplayFilter,
+                    // Applied, and back to the menu: never straight back into the game.
+                    onPick = {
+                        onDisplayFilter(it)
+                        back()
+                    },
                 )
 
                 MenuPage.Disc -> for (n in 1..discs) {
