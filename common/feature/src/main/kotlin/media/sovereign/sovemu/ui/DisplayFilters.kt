@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,13 +44,15 @@ import media.sovereign.sovemu.core.SystemSummary
 internal fun DisplayFilterChoices(
     current: DisplayFilter,
     first: Modifier,
+    /** The filter whose row has the focus, as it moves (for a preview). */
+    onFocus: (DisplayFilter) -> Unit = {},
     onPick: (DisplayFilter) -> Unit,
 ) {
     for (f in DisplayFilter.entries) {
         MenuItem(
             f.label,
             if (f == current) Lucide.Check else null,
-            if (f == current) first else Modifier,
+            (if (f == current) first else Modifier).onFocusChanged { if (it.isFocused) onFocus(f) },
         ) { onPick(f) }
     }
 }

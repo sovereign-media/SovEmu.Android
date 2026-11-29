@@ -42,6 +42,33 @@ class FilterDrawer(
     /** The filter the next frame is drawn with. */
     @Volatile var filter: DisplayFilter = DisplayFilter.DEFAULT
 
+    /**
+     * The size, in pixels, to draw the frame at, as though the view were that big, centred on
+     * the view, whose edges then cut it: a preview shows the middle of the picture at the scale
+     * the game is drawn at full screen, where a filter's scanlines and masks look as they will.
+     * Zero for the view's own size.
+     */
+    @Volatile var drawnSize: Long = 0L
+
+    /** [drawnSize] from a width and a height. */
+    fun drawAt(width: Int, height: Int) {
+        drawnSize = if (width > 0 && height > 0) (width.toLong() shl 32) or height.toLong() else 0L
+    }
+
+    /** The viewport a frame is drawn into: [drawnSize] centred on the view's, or the view's. */
+    private val viewport = IntArray(4)
+
+    private fun viewport(x: Int, y: Int, width: Int, height: Int): IntArray {
+        val size = drawnSize
+        val w = if (size == 0L) width else (size ushr 32).toInt()
+        val h = if (size == 0L) height else (size and 0xFFFFFFFFL).toInt()
+        viewport[0] = x + (width - w) / 2
+        viewport[1] = y + (height - h) / 2
+        viewport[2] = w
+        viewport[3] = h
+        return viewport
+    }
+
     private val reference by lazy(LazyThreadSafetyMode.NONE, source)
 
     /**
@@ -77,16 +104,10 @@ class FilterDrawer(
         viewportWidth: Int,
         viewportHeight: Int,
     ) {
-        prepare(Kind.Oes, texMatrix, frameWidth, frameHeight, viewportWidth, viewportHeight)
+        val v = viewport(viewportX, viewportY, viewportWidth, viewportHeight)
+        prepare(Kind.Oes, texMatrix, frameWidth, frameHeight, v[2], v[3])
         single[0] = oesTextureId
-        draw(
-            GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
-            single,
-            viewportX,
-            viewportY,
-            viewportWidth,
-            viewportHeight,
-        )
+        draw(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, single, v[0], v[1], v[2], v[3])
     }
 
     override fun drawRgb(
@@ -99,9 +120,10 @@ class FilterDrawer(
         viewportWidth: Int,
         viewportHeight: Int,
     ) {
-        prepare(Kind.Rgb, texMatrix, frameWidth, frameHeight, viewportWidth, viewportHeight)
+        val v = viewport(viewportX, viewportY, viewportWidth, viewportHeight)
+        prepare(Kind.Rgb, texMatrix, frameWidth, frameHeight, v[2], v[3])
         single[0] = textureId
-        draw(GLES20.GL_TEXTURE_2D, single, viewportX, viewportY, viewportWidth, viewportHeight)
+        draw(GLES20.GL_TEXTURE_2D, single, v[0], v[1], v[2], v[3])
     }
 
     /** Converted to RGB at the frame's size ([YuvToRgb]), then filtered as an RGB texture. */
