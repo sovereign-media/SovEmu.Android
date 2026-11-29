@@ -241,8 +241,12 @@ private fun ColumnScope.DeviceList(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                         )
+                        // Its kind, and how it is connected: "Xbox · USB", "PlayStation · Bluetooth".
                         Text(
-                            if (d.isKeyboard) "Keyboard" else d.model.family.title,
+                            listOfNotNull(
+                                if (d.isKeyboard) "Keyboard" else d.model.family.title,
+                                d.connection?.label,
+                            ).joinToString(" · "),
                             color = Sov.Slate400,
                             fontSize = 12.sp,
                         )

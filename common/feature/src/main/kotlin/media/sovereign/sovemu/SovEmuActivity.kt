@@ -53,6 +53,8 @@ import media.sovereign.sovemu.core.ClientInfo
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.IdlePicker
 import media.sovereign.sovemu.core.SystemSummary
+import media.sovereign.sovemu.core.UsbPadKind
+import media.sovereign.sovemu.core.UsbPadState
 import media.sovereign.sovemu.ui.HomeViewModel
 import media.sovereign.sovemu.ui.LaunchPage
 import media.sovereign.sovemu.ui.LaunchScreens
@@ -101,6 +103,12 @@ abstract class SovEmuActivity : ComponentActivity() {
 
     private lateinit var presence: InputPresence
     private val controller = Controller()
+
+    // Wired pads Android has no driver for (Fire OS has none for Xbox pads), read over USB here
+    // and given to this activity as the key and motion events any other pad sends.
+    private lateinit var usbPads: UsbControllers
+    private val usbEvents =
+        UsbPadEvents(keys = ::dispatchKeyEvent, motion = ::dispatchGenericMotionEvent)
     private lateinit var music: MenuMusic
 
     /** The app is in the foreground (the menus' music plays only then). */
@@ -134,6 +142,22 @@ abstract class SovEmuActivity : ComponentActivity() {
         // WebRTC's factory and the device's decoders, ready before the first game asks.
         lifecycleScope.launch { WebRtc.warm(applicationContext) }
         controller.start(this)
+        usbPads = UsbControllers(
+            this,
+            object : UsbControllers.Sink {
+                override fun connected(id: Int, name: String, kind: UsbPadKind) =
+                    controller.connectUsb(id, name, kind)
+
+                override fun changed(id: Int, state: UsbPadState) = usbEvents.changed(id, state)
+
+                override fun disconnected(id: Int) {
+                    usbEvents.gone(id)
+                    controller.disconnectUsb(id)
+                }
+            },
+        )
+        controller.usbRumble = usbPads::rumble
+        usbPads.start()
         presence = InputPresence(this, controller, tv)
         music = MenuMusic(this, api, lifecycleScope)
         shell = Shell(
@@ -217,6 +241,7 @@ abstract class SovEmuActivity : ComponentActivity() {
 
     override fun onDestroy() {
         music.release()
+        usbPads.stop()
         controller.stop()
         super.onDestroy()
     }

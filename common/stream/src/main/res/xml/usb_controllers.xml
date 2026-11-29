@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The wired pads the app reads itself (UsbControllers, core's UsbPads): matched on any interface,
+     so every copy of an Xbox pad is found whatever its IDs. Attaching one offers to open the app,
+     and ticking Always gives it the pad for good, with no permission dialog again. -->
+<resources>
+    <!-- Xbox 360 wired, and every XInput pad. -->
+    <usb-device class="255" subclass="93" protocol="1" />
+    <!-- Xbox One and Series, GIP. -->
+    <usb-device class="255" subclass="71" protocol="208" />
+    <!-- Nintendo Switch Pro Controller. -->
+    <usb-device vendor-id="1406" product-id="8201" />
+</resources>

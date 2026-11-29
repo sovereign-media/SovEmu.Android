@@ -585,6 +585,13 @@ fun mixAnalog(a: Protocol.Analog, b: Protocol.Analog): Protocol.Analog {
 fun touchControlsWanted(touchscreen: Boolean, devices: List<InputDeviceInfo>): Boolean =
     touchscreen && devices.isEmpty()
 
+/** How a controller is connected, as the controllers screen says: null for one built in. */
+enum class Connection(val label: String) {
+    /** A cable, or a USB receiver (which Android cannot tell from one). */
+    USB("USB"),
+    BLUETOOTH("Bluetooth"),
+}
+
 data class InputDeviceInfo(
     /** Android's device ID; [InputMixer.KEYBOARD_DEVICE] for the keyboard(s). */
     val device: Int,
@@ -592,6 +599,8 @@ data class InputDeviceInfo(
     val model: ControllerModel,
     /** 0-3, or null when four players are already taken. */
     val port: Int?,
+    /** USB or Bluetooth; null when not known (built in, or the keyboard). */
+    val connection: Connection? = null,
 ) {
     val isKeyboard: Boolean get() = device == InputMixer.KEYBOARD_DEVICE
 }
@@ -603,7 +612,12 @@ data class InputDeviceInfo(
  * the main thread and the stream reads from another.
  */
 class InputMixer {
-    private class Pad(val name: String, val model: ControllerModel, val physical: String?) {
+    private class Pad(
+        val name: String,
+        val model: ControllerModel,
+        val physical: String?,
+        val connection: Connection?,
+    ) {
         val held = HashSet<String>()
         var axes: Set<String> = emptySet()
         var stick = 0
@@ -646,6 +660,7 @@ class InputMixer {
         name: String,
         model: ControllerModel,
         physical: String? = null,
+        connection: Connection? = null,
     ): Int? = synchronized(lock) {
         if (device in pads) return@synchronized players.connect(device)
         val stale = physical?.let { key ->
@@ -656,7 +671,7 @@ class InputMixer {
             pads.remove(stale)
             players.disconnect(stale)
         }
-        pads[device] = Pad(name, model, physical)
+        pads[device] = Pad(name, model, physical, connection)
         val port = players.connect(device)
         if (oldPort != null && port != oldPort) players.assign(device, oldPort)
         players.port(device)
@@ -844,7 +859,15 @@ class InputMixer {
                 add(InputDeviceInfo(KEYBOARD_DEVICE, "Keyboard", keyboardModel, keyboardPort))
             }
             for ((device, pad) in pads) {
-                add(InputDeviceInfo(device, pad.name, pad.model, players.port(device)))
+                add(
+                    InputDeviceInfo(
+                        device,
+                        pad.name,
+                        pad.model,
+                        players.port(device),
+                        pad.connection,
+                    ),
+                )
             }
         }
     }
