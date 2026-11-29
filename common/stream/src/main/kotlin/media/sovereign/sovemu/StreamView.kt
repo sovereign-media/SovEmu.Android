@@ -1,12 +1,18 @@
 package media.sovereign.sovemu
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Build
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import media.sovereign.sovemu.core.DisplayFilter
 import org.webrtc.EglBase
+import org.webrtc.EglRenderer
+import org.webrtc.GlRectDrawer
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceEglRenderer
 import org.webrtc.VideoFrame
@@ -28,20 +34,58 @@ class StreamView(context: Context, egl: EglBase.Context) :
     SurfaceView(context),
     VideoSink {
     private val renderer = SurfaceEglRenderer("stream")
-    private val assets = context.applicationContext.assets
-    private val drawer = FilterDrawer {
-        assets.open(FILTER_SOURCE).bufferedReader().use { it.readText() }
-    }
+    private val drawer = FilterDrawer(filterSource(context))
 
     /**
      * How the picture is drawn: settable at any time, from the main thread; the next frame shows
-     * it (a paused game sends none until it resumes).
+     * it, and so does the [held] one at once (a paused game sends none until it resumes).
      */
     var filter: DisplayFilter
         get() = drawer.filter
         set(value) {
+            if (value == drawer.filter) return
             drawer.filter = value
+            held?.let { renderer.onFrame(it) }
         }
+
+    /**
+     * A copy of the picture as the game paused ([hold]), kept while it is: drawn again when the
+     * [filter] changes, and what a [FilterPreview] shows. A copy in memory, not the decoder's
+     * own frame, which a hardware decoder needs back before it can give the next.
+     */
+    var held: VideoFrame? = null
+        private set
+
+    /**
+     * Keeps a copy of the next frame drawn ([held]), waiting at most [timeoutMs] for it: called
+     * just before the game is paused. Costs nothing while the game plays: only this one frame is
+     * read back. Returns whether one came.
+     */
+    suspend fun hold(timeoutMs: Long = 250): Boolean {
+        val bitmap = withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine<Bitmap> { done ->
+                val listener = EglRenderer.FrameListener { bitmap ->
+                    if (done.isActive) done.resume(bitmap) else bitmap.recycle()
+                }
+                renderer.addFrameListener(listener, 1f, copier)
+                done.invokeOnCancellation { renderer.removeFrameListener(listener) }
+            }
+        } ?: return false
+        val frame = HeldFrame.of(bitmap)
+        bitmap.recycle()
+        held?.release()
+        held = frame
+        return true
+    }
+
+    /** Lets the [held] frame go: the game plays again. */
+    fun letGo() {
+        held?.release()
+        held = null
+    }
+
+    /** Copies a frame for [hold] as it is, at its own size. */
+    private val copier = GlRectDrawer()
 
     init {
         renderer.init(
@@ -102,10 +146,19 @@ class StreamView(context: Context, egl: EglBase.Context) :
         renderer.onFrame(frame)
     }
 
-    fun release() = renderer.release()
+    fun release() {
+        letGo()
+        renderer.release()
+    }
 
-    private companion object {
+    internal companion object {
+        /** Reads the reference shader, when the drawer first needs it. */
+        fun filterSource(context: Context): () -> String {
+            val assets = context.applicationContext.assets
+            return { assets.open(FILTER_SOURCE).bufferedReader().use { it.readText() } }
+        }
+
         /** The reference shader (SovEmu's docs/display-filters.glsl, copied as it is). */
-        const val FILTER_SOURCE = "display-filters.glsl"
+        private const val FILTER_SOURCE = "display-filters.glsl"
     }
 }

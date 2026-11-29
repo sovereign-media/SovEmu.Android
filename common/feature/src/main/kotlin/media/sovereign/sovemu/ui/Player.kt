@@ -144,6 +144,7 @@ import media.sovereign.sovemu.core.year
 import media.sovereign.sovemu.minimalPostProcessingSupported
 import media.sovereign.sovemu.rememberLowLatencyWifi
 import org.webrtc.PeerConnection
+import org.webrtc.VideoFrame
 
 /** Systems whose picture keeps its own shape rather than a TV's 4:3: the handhelds, and the
  *  Vectrex's portrait tube. */
@@ -304,12 +305,22 @@ fun PlayerScreen(
     LaunchedEffect(Unit) {
         controller.menuRequests.collect { if (!controllersOpen) menuOpen = !menuOpen }
     }
+    // A still of the picture as the game pauses, for the display filter page's preview and to
+    // draw the game again behind the menu when its filter changes (a paused game sends no frames).
+    var still by remember { mutableStateOf<VideoFrame?>(null) }
     // With the menu open the game gets nothing, and controllers navigate the menu instead.
     LaunchedEffect(menuOpen, controllersOpen, stream) {
         val isPaused = menuOpen || controllersOpen
-        stream?.suspended = isPaused
         controller.toGame = !isPaused
         paused(isPaused)
+        if (isPaused && stream != null && still == null) {
+            // The next frame, kept before the game pauses: at most a frame's wait.
+            if (renderer.hold()) still = renderer.held
+        } else if (!isPaused) {
+            still = null
+            renderer.letGo()
+        }
+        stream?.suspended = isPaused
     }
     // The stream's stats: sampled once a second from the moment the stream exists, as on the
     // web, and each sample sent to the worker once the channel is open. Before the first picture
@@ -536,6 +547,9 @@ fun PlayerScreen(
         } else if (menuOpen) {
             InGameMenu(
                 game, system,
+                filterPreview = { filter, modifier ->
+                    FilterPreviewBox(still, filter, renderer.width, renderer.height, modifier)
+                },
                 onResume = { menuOpen = false },
                 saves = model::saves,
                 cheats = { first ->
@@ -623,6 +637,8 @@ private fun InGameMenu(
     /** How the game's system is drawn, and the choice of another (for the system, not the game). */
     displayFilter: DisplayFilter,
     onDisplayFilter: (DisplayFilter) -> Unit,
+    /** The paused game drawn with a filter not chosen yet, beside the filters. */
+    filterPreview: @Composable (DisplayFilter, Modifier) -> Unit,
     stats: Boolean,
     onStatsChange: (Boolean) -> Unit,
     onQuit: () -> Unit,
@@ -657,7 +673,13 @@ private fun InGameMenu(
         Column(
             Modifier
                 .align(Alignment.Center)
-                .width(if (page == MenuPage.Main) 360.dp else 480.dp)
+                .width(
+                    when (page) {
+                        MenuPage.Main -> 360.dp
+                        MenuPage.Filter -> 720.dp
+                        else -> 480.dp
+                    },
+                )
                 .clip(RoundedCornerShape(16.dp))
                 .background(Sov.Panel)
                 .border(1.dp, Sov.Edge, RoundedCornerShape(16.dp))
@@ -731,15 +753,28 @@ private fun InGameMenu(
 
                 MenuPage.Cheats -> cheats(Modifier.focusRequester(first))
 
-                MenuPage.Filter -> DisplayFilterChoices(
-                    displayFilter,
-                    Modifier.focusRequester(first),
-                    // Applied, and back to the menu: never straight back into the game.
-                    onPick = {
-                        onDisplayFilter(it)
-                        back()
-                    },
-                )
+                MenuPage.Filter -> {
+                    // The filter under the focus, drawn beside the list before it is chosen.
+                    var previewing by remember { mutableStateOf(displayFilter) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(
+                            Modifier.width(260.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            DisplayFilterChoices(
+                                displayFilter,
+                                Modifier.focusRequester(first),
+                                onFocus = { previewing = it },
+                                // Applied, and back to the menu: never straight back into the game.
+                                onPick = {
+                                    onDisplayFilter(it)
+                                    back()
+                                },
+                            )
+                        }
+                        filterPreview(previewing, Modifier.weight(1f).aspectRatio(4f / 3f))
+                    }
+                }
 
                 MenuPage.Disc -> for (n in 1..discs) {
                     MenuItem(
