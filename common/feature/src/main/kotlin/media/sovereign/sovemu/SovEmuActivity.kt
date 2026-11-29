@@ -148,6 +148,8 @@ abstract class SovEmuActivity : ComponentActivity() {
             },
             quit = ::finish,
         )
+        // Each new track named in a toast at the top left.
+        music.onTrack = { shell.trackStarted(it) }
         // The music is the signed-in server's: read afresh for each account and server.
         lifecycleScope.launch {
             api.session.state.collect { auth ->

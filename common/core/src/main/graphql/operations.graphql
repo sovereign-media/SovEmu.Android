@@ -405,6 +405,8 @@ query MenuMusic {
   menuMusic {
     id
     url
+    title
+    artist
   }
 }
 

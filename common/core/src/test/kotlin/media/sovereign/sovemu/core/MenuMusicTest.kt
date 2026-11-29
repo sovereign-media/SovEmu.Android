@@ -1,6 +1,8 @@
 package media.sovereign.sovemu.core
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,5 +38,13 @@ class MenuMusicTest {
         assertFalse("a track added", list.update(tracks("007", "title", "boss", sig = 3)))
         assertFalse("none now", list.update(emptyList()))
         assertFalse("none before", list.update(emptyList()))
+    }
+
+    @Test
+    fun theToastNamesTheArtistOnlyWhenThereIsOne() {
+        val track = MenuTrack("x", "https://sovemu.test/media/music/x", "Green Hill Zone")
+        assertEquals("Masato Nakamura", track.copy(artist = "Masato Nakamura").shownArtist)
+        assertNull(track.shownArtist)
+        assertNull("blank is none", track.copy(artist = " ").shownArtist)
     }
 }

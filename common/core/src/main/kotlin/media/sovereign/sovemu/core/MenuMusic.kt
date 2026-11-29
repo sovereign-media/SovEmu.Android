@@ -4,8 +4,20 @@ package media.sovereign.sovemu.core
 // is signed and expires (`SovEmu__Assets__UrlHours`, a day by default), so the list is read again
 // once it is an hour old, before the music starts again.
 
-/** A track the menus play: its id stays the same while its signed [url] is renewed. */
-data class MenuTrack(val id: String, val url: String)
+/**
+ * A track the menus play: its id stays the same while its signed [url] is renewed. Its [title] and
+ * [artist] come from its file's name (`Song_Title(Artist).mp3`); without an artist, the title is
+ * the name itself.
+ */
+data class MenuTrack(
+    val id: String,
+    val url: String,
+    val title: String = id,
+    val artist: String? = null,
+) {
+    /** The artist the now-playing toast names: none when blank. */
+    val shownArtist: String? get() = artist?.trim()?.takeIf { it.isNotEmpty() }
+}
 
 /** How old the list may get before it is read again. */
 const val MENU_TRACKS_MAX_AGE_MS = 60 * 60 * 1000L
