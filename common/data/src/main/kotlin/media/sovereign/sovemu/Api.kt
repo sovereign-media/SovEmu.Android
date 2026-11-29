@@ -31,6 +31,8 @@ import media.sovereign.sovemu.core.CustomHeaderInterceptor
 import media.sovereign.sovemu.core.CustomHeaderRules
 import media.sovereign.sovemu.core.DeviceCode
 import media.sovereign.sovemu.core.DevicePoll
+import media.sovereign.sovemu.core.DisplayFilter
+import media.sovereign.sovemu.core.DisplayFilterService
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.GameDecoration
 import media.sovereign.sovemu.core.GamePatch
@@ -67,6 +69,7 @@ import media.sovereign.sovemu.core.graphql.ControlsQuery
 import media.sovereign.sovemu.core.graphql.CreateCollectionMutation
 import media.sovereign.sovemu.core.graphql.CurrentSessionQuery
 import media.sovereign.sovemu.core.graphql.DeleteCheatMutation
+import media.sovereign.sovemu.core.graphql.DisplayFiltersQuery
 import media.sovereign.sovemu.core.graphql.GameDecorationQuery
 import media.sovereign.sovemu.core.graphql.HomeQuery
 import media.sovereign.sovemu.core.graphql.LoadStateMutation
@@ -81,6 +84,7 @@ import media.sovereign.sovemu.core.graphql.SearchQuery
 import media.sovereign.sovemu.core.graphql.SessionOfferMutation
 import media.sovereign.sovemu.core.graphql.SetCheatEnabledMutation
 import media.sovereign.sovemu.core.graphql.SetDiscMutation
+import media.sovereign.sovemu.core.graphql.SetDisplayFilterMutation
 import media.sovereign.sovemu.core.graphql.SetFavouriteMutation
 import media.sovereign.sovemu.core.graphql.SetInCollectionMutation
 import media.sovereign.sovemu.core.graphql.SetPatchMutation
@@ -93,6 +97,7 @@ import media.sovereign.sovemu.core.graphql.ViewerQuery
 import media.sovereign.sovemu.core.graphql.type.ClientCapabilitiesInput
 import media.sovereign.sovemu.core.graphql.type.ClientEventInput
 import media.sovereign.sovemu.core.graphql.type.ClientEventKind
+import media.sovereign.sovemu.core.graphql.type.DisplayFilter as DisplayFilterValue
 import media.sovereign.sovemu.core.iceServers
 import media.sovereign.sovemu.core.message
 import media.sovereign.sovemu.core.orThrow
@@ -234,6 +239,7 @@ class SovEmuApi(
 ) : CheatService,
     CollectionService,
     ControllerMappingService,
+    DisplayFilterService,
     StartService,
     SignInService,
     ServerService {
@@ -611,6 +617,16 @@ class SovEmuApi(
     override suspend fun deleteCheat(gameId: Int, cheatId: Int) {
         mutate(DeleteCheatMutation(gameId, cheatId))
     }
+
+    /** This user's display filter for each system they chose one for. */
+    override suspend fun displayFilters(): Map<String, DisplayFilter> =
+        query(DisplayFiltersQuery()).displayFilters.associate {
+            it.system to DisplayFilter.of(it.filter.rawValue)
+        }
+
+    override suspend fun setDisplayFilter(system: String, filter: DisplayFilter): DisplayFilter =
+        mutate(SetDisplayFilterMutation(system, DisplayFilterValue.safeValueOf(filter.name)))
+            .setDisplayFilter.filter.let { DisplayFilter.of(it.rawValue) }
 
     /** A system's button labels and pad (null for an unknown system), and the controllers' pads. */
     override suspend fun controls(system: String): Pair<SystemControls?, List<PadLayout>> =

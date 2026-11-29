@@ -399,3 +399,18 @@ query Background {
     url
   }
 }
+
+# This user's display filter for each system they chose one for (docs/DISPLAY_FILTERS.md).
+query DisplayFilters {
+  displayFilters {
+    system
+    filter
+  }
+}
+
+mutation SetDisplayFilter($system: ID!, $filter: DisplayFilter!) {
+  setDisplayFilter(system: $system, filter: $filter) {
+    system
+    filter
+  }
+}

@@ -106,6 +106,7 @@ import media.sovereign.sovemu.attempt
 import media.sovereign.sovemu.core.AUTO_SLOT
 import media.sovereign.sovemu.core.Button
 import media.sovereign.sovemu.core.CheatsModel
+import media.sovereign.sovemu.core.DisplayFilter
 import media.sovereign.sovemu.core.ForwardOnly
 import media.sovereign.sovemu.core.FrameLatency
 import media.sovereign.sovemu.core.Game
@@ -248,6 +249,9 @@ fun PlayerScreen(
 
     // The whole frame, scaled into the box below: never cropped (StreamView).
     val renderer = remember { StreamView(context, WebRtc.egl.eglBaseContext) }
+    // The system's display filter, read alongside the start; the next frame draws a change.
+    val displayFilter by model.displayFilter.collectAsStateWithLifecycle()
+    LaunchedEffect(displayFilter) { renderer.filter = displayFilter }
     // The artwork framing the picture (its system's decoration), fetched alongside the start.
     val decoration by model.decoration.collectAsStateWithLifecycle()
     // The mappings in force go to the controllers' mixer as they arrive; anything the ViewModel
@@ -575,6 +579,14 @@ fun PlayerScreen(
                     menuOpen = false
                     controllersOpen = true
                 },
+                displayFilter = displayFilter,
+                onDisplayFilter = { filter ->
+                    // Back to the game, which shows it from its next frame (a paused game
+                    // sends none), as the web client does.
+                    model.setDisplayFilter(filter)
+                    toast = filter.label
+                    menuOpen = false
+                },
                 stats = stats,
                 onStatsChange = onStatsChange,
                 onQuit = onExit,
@@ -585,7 +597,7 @@ fun PlayerScreen(
     }
 }
 
-private enum class MenuPage { Main, Save, Load, Cheats, Disc }
+private enum class MenuPage { Main, Save, Load, Cheats, Disc, Filter }
 
 /**
  * The in-game menu, as the web client's: a panel over the paused game, in the loading screen's
@@ -609,6 +621,9 @@ private fun InGameMenu(
     onSaveTo: (Int) -> Unit,
     onLoadFrom: (Int) -> Unit,
     onControllers: () -> Unit,
+    /** How the game's system is drawn, and the choice of another (for the system, not the game). */
+    displayFilter: DisplayFilter,
+    onDisplayFilter: (DisplayFilter) -> Unit,
     stats: Boolean,
     onStatsChange: (Boolean) -> Unit,
     onQuit: () -> Unit,
@@ -653,6 +668,7 @@ private fun InGameMenu(
                 MenuPage.Load -> "Load a save"
                 MenuPage.Cheats -> "Cheats"
                 MenuPage.Disc -> "Change disc"
+                MenuPage.Filter -> "Display filter"
             }
             heading?.let {
                 Text(
@@ -685,6 +701,12 @@ private fun InGameMenu(
                     MenuItem("Cheats", Lucide.Sparkles, onClick = { page = MenuPage.Cheats })
                     MenuItem("Controllers", Lucide.Gamepad2, onClick = onControllers)
                     MenuItem(
+                        "Display filter",
+                        Lucide.Monitor,
+                        detail = displayFilter.label,
+                        onClick = { page = MenuPage.Filter },
+                    )
+                    MenuItem(
                         if (stats) "Hide stats" else "Show stats",
                         Lucide.Activity,
                         detail = STATS_WARNING,
@@ -701,6 +723,12 @@ private fun InGameMenu(
                 }
 
                 MenuPage.Cheats -> cheats(Modifier.focusRequester(first))
+
+                MenuPage.Filter -> DisplayFilterChoices(
+                    displayFilter,
+                    Modifier.focusRequester(first),
+                    onPick = onDisplayFilter,
+                )
 
                 MenuPage.Disc -> for (n in 1..discs) {
                     MenuItem(
@@ -1232,11 +1260,14 @@ private fun LatencyGraph(
     }
 }
 
-/** A row of the in-game menu: focusable, with a ring and fill when focused. */
+/**
+ * A row of the in-game menu (and of *Display filters*): focusable, with a fill when focused. No
+ * [icon] leaves its space, so a list of choices lines up with one marked.
+ */
 @Composable
-private fun MenuItem(
+internal fun MenuItem(
     label: String,
-    icon: ImageVector,
+    icon: ImageVector?,
     modifier: Modifier = Modifier,
     /** A second, smaller line under the label (a trade-off worth knowing before choosing it). */
     detail: String? = null,
@@ -1255,7 +1286,11 @@ private fun MenuItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        LucideIcon(icon, tint = if (focused) Color.White else Sov.Slate400, size = 18.dp)
+        if (icon != null) {
+            LucideIcon(icon, tint = if (focused) Color.White else Sov.Slate400, size = 18.dp)
+        } else {
+            Box(Modifier.size(18.dp))
+        }
         Column(Modifier.padding(vertical = if (detail != null) 6.dp else 0.dp)) {
             Text(label, color = Color.White, fontSize = 16.sp)
             if (detail != null) Text(detail, color = Sov.Slate400, fontSize = 12.sp)

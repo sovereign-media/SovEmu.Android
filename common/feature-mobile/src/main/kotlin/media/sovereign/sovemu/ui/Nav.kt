@@ -393,6 +393,14 @@ private fun AccountMenu(
                 },
                 leading = { LucideIcon(Lucide.Gamepad2, tint = Sov.Slate300, size = 16.dp) },
             )
+            MenuRow(
+                "Display filters",
+                onClick = {
+                    expanded = false
+                    nav.displayFilters()
+                },
+                leading = { LucideIcon(Lucide.Monitor, tint = Sov.Slate300, size = 16.dp) },
+            )
             // A TV signs itself in with a code; this approves one from this phone or tablet.
             run {
                 MenuRow(

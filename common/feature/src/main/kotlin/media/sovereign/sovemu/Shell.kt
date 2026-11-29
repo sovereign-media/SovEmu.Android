@@ -109,6 +109,11 @@ sealed interface Route {
         override val key = "controllers"
     }
 
+    /** *Display filters*, from the account menu: how each system's games are drawn. */
+    data object DisplayFilters : Route {
+        override val key = "display-filters"
+    }
+
     /** *Change user or server*, from the account menu: *Who's watching?* over the app. */
     data object Accounts : Route {
         override val key = "accounts"
@@ -282,6 +287,7 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
             signInTv = { push(Route.SignInTv) },
             accounts = { push(Route.Accounts) },
             controllers = { push(Route.Controllers) },
+            displayFilters = { push(Route.DisplayFilters) },
         )
     }
 

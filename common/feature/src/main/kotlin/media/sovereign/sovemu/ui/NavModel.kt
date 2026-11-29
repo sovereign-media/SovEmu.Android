@@ -83,6 +83,8 @@ class Nav(
     val accounts: () -> Unit = {},
     /** *Controllers*: every controller's player and buttons, for any system. */
     val controllers: () -> Unit = {},
+    /** *Display filters*: each system's filter (docs/DISPLAY_FILTERS.md in SovEmu). */
+    val displayFilters: () -> Unit = {},
 )
 
 /** Up to two initials for an account's avatar: "Bruce Lee" → "BL", "mum" → "M". */
