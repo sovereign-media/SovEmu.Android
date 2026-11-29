@@ -59,6 +59,8 @@ import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.User
 import media.sovereign.sovemu.ui.ControllerSettings
 import media.sovereign.sovemu.ui.ControllerSettingsViewModel
+import media.sovereign.sovemu.ui.DisplayFiltersSettings
+import media.sovereign.sovemu.ui.DisplayFiltersViewModel
 import media.sovereign.sovemu.ui.HomeViewModel
 import media.sovereign.sovemu.ui.LaunchPage
 import media.sovereign.sovemu.ui.LaunchScreens
@@ -81,8 +83,8 @@ import media.sovereign.sovemu.ui.scanlines
 
 /**
  * The screens every surface draws alike, until each surface has its own (`TvSurface`,
- * `MobileSurface`): the player, and the account menu's controller settings (the in-game menu's
- * component, outside a game).
+ * `MobileSurface`): the player, the account menu's controller settings (the in-game menu's
+ * component, outside a game) and its display filters.
  */
 fun EntryProviderScope<Route>.sharedRoutes(app: AppRoutes) = with(app) {
     with(shell) {
@@ -131,6 +133,25 @@ fun EntryProviderScope<Route>.sharedRoutes(app: AppRoutes) = with(app) {
                     offered,
                     onClose = pop,
                     onSystem = model::chose,
+                )
+            }
+        }
+        entry<Route.DisplayFilters>({ it.key }) {
+            val model = hiltViewModel<DisplayFiltersViewModel>().displayFilters
+            val filters by model.filters.collectAsStateWithLifecycle()
+            val loaded by model.loaded.collectAsStateWithLifecycle()
+            val message by model.message.collectAsStateWithLifecycle()
+            Box(
+                Modifier.fillMaxSize().background(Sov.Surface).safeDrawingPadding(),
+                contentAlignment = Alignment.Center,
+            ) {
+                DisplayFiltersSettings(
+                    systems,
+                    filters,
+                    loaded,
+                    message,
+                    onChange = model::set,
+                    onClose = pop,
                 )
             }
         }

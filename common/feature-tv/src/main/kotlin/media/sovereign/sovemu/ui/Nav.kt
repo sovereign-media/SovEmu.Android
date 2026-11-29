@@ -306,6 +306,14 @@ private fun AccountMenu(
                 leading = { LucideIcon(Lucide.Gamepad2, tint = Sov.Slate300, size = 16.dp) },
             )
             MenuRow(
+                "Display filters",
+                onClick = {
+                    expanded = false
+                    nav.displayFilters()
+                },
+                leading = { LucideIcon(Lucide.Monitor, tint = Sov.Slate300, size = 16.dp) },
+            )
+            MenuRow(
                 LaunchText.CHANGE_USER_OR_SERVER,
                 onClick = {
                     expanded = false

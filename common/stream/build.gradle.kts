@@ -13,6 +13,15 @@ android {
     }
 }
 
+// The display filters' reference shader is SovEmu's docs/display-filters.glsl, copied as it is
+// (this repository builds on its own); `./gradlew :common:stream:syncShader` refreshes it from
+// the SovEmu checkout this is a submodule of, and FilterDrawerTest checks the two match there.
+tasks.register<Copy>("syncShader") {
+    description = "Copies docs/display-filters.glsl from the enclosing SovEmu checkout."
+    from(rootProject.file("../docs/display-filters.glsl"))
+    into("src/main/assets")
+}
+
 dependencies {
     api(project(":common:data"))
     // A pinned binary dependency: move it deliberately, with an emulator check of a session.

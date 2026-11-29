@@ -418,6 +418,14 @@ object Lucide {
         )
     }
 
+    val Monitor: ImageVector by lazy {
+        icon(
+            "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+            "M8 21h8",
+            "M12 17v4",
+        )
+    }
+
     val Layers: ImageVector by lazy {
         icon(
             "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 " +

@@ -14,8 +14,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import media.sovereign.sovemu.ClientEvents
@@ -28,6 +31,8 @@ import media.sovereign.sovemu.core.AUTO_SLOT
 import media.sovereign.sovemu.core.CheatsModel
 import media.sovereign.sovemu.core.ControllerMapping
 import media.sovereign.sovemu.core.ControllerSettingsModel
+import media.sovereign.sovemu.core.DisplayFilter
+import media.sovereign.sovemu.core.DisplayFiltersModel
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.GameDecoration
 import media.sovereign.sovemu.core.InputSequence
@@ -46,8 +51,8 @@ import org.webrtc.VideoSink
  * One game, from its start to its stop, as Sovereign.Android's `PlayerViewModel`: everything the
  * player does with the server. The session starts at once ([Sessions], owned by the app), the
  * question (Continue or Start over) is asked while it starts, and the start's progress is polled;
- * the decoration, mappings and controller diagrams come meanwhile. The in-game menu's calls
- * (discs, saves, cheats, mappings) are here too. The screen keeps what needs a window: it builds
+ * the decoration, mappings, controller diagrams and display filter come meanwhile. The in-game menu's calls
+ * (discs, saves, cheats, mappings, the display filter) are here too. The screen keeps what needs a window: it builds
  * the [Stream] with [stream] (the video view, the controllers) and closes it as it goes; the
  * session stops when this is cleared (the player left), its saves written first.
  */
@@ -134,6 +139,14 @@ class PlayerViewModel @AssistedInject constructor(
     /** The disc in the tray (1-based), for a multi-disc game. */
     val disc: StateFlow<Int> = _disc.asStateFlow()
 
+    /** This user's display filters, read as the game starts and changed from the menu. */
+    private val displayFilters = DisplayFiltersModel(api, viewModelScope)
+
+    /** How this game's system is drawn ([DisplayFilter.DEFAULT] until the server has said). */
+    val displayFilter: StateFlow<DisplayFilter> = displayFilters.filters
+        .map { it[system.id] ?: DisplayFilter.DEFAULT }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, DisplayFilter.DEFAULT)
+
     private val ice = viewModelScope.async {
         attempt { api.iceServers() }.getOrDefault(emptyList())
     }
@@ -148,6 +161,10 @@ class PlayerViewModel @AssistedInject constructor(
             attempt { book.refresh(api::controllerMappings) }
                 .onSuccess { _mappings.value = book.forSystem }
                 .onFailure { e -> _notice.value = "Default controls: ${e.message}" }
+        }
+        displayFilters.load()
+        viewModelScope.launch {
+            displayFilters.message.collect { m -> if (m != null) _notice.value = m }
         }
         controllerSettings.select(system.id)
         // The start's progress, polled while the session starts (as the web does). A failed poll
@@ -244,6 +261,9 @@ class PlayerViewModel @AssistedInject constructor(
             }
         }
     }
+
+    /** Draws this game's system with [filter] from now on, here and on every client. */
+    fun setDisplayFilter(filter: DisplayFilter) = displayFilters.set(system.id, filter)
 
     /** Takes the notice to show (it is shown once). */
     fun noticeShown() {

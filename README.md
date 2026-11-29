@@ -61,6 +61,17 @@ checkout this is a submodule of, and the build tells you which operations no lon
 ./gradlew :common:core:syncSchema :common:core:test
 ```
 
+### The display filters' shader
+
+`common/stream/src/main/assets/display-filters.glsl` is a byte-for-byte copy of SovEmu's
+`docs/display-filters.glsl`, the shader every client draws (`docs/DISPLAY_FILTERS.md`);
+`FilterDrawer` puts each decoder output's `frame()` around it. Refresh it with the schema, and
+`FilterDrawerTest` fails, inside a SovEmu checkout, if the two differ:
+
+```bash
+./gradlew :common:stream:syncShader :common:stream:testDebugUnitTest
+```
+
 ## Using it
 
 1. First-run setup (the admin account) happens in a browser at the server's address.
@@ -144,6 +155,15 @@ checkout this is a submodule of, and the build tells you which operations no lon
   mode or not, and its name), and the screen's size and refresh rate. The server keeps it against
   this sign-in and picks each session's codec from it (sovereign-media/SovEmu#184). One line in
   logcat (`adb logcat -s SovEmu.Stats`, `capabilities decoders=…`) shows what was sent.
+- **Display filter** (in-game menu; the account menu's *Display filters* for every system):
+  how the game's system is drawn, as SovEmu's `docs/DISPLAY_FILTERS.md` defines them: Sharp
+  pixels (the default), Smooth, Scanlines, CRT, Handheld LCD or Composite. One choice per system,
+  saved on the server, so the web and iOS clients draw it too; a filter the app does not know is
+  drawn sharp. Picking one in a game resumes it with the new filter. Each is one shader pass
+  over the screen (`FilterDrawer`), compiled the first time it is drawn, with no work on the CPU
+  per frame beyond its uniforms: straight from a hardware decoder's image, and from a software
+  decoder's Y, U and V planes once they are converted to RGB at the frame's own size (one small
+  pass into a texture made once), so every read of the frame is one texture read either way.
 - **Fast-forward:** hold Select+R.
 - **Rewind:** hold Select+L.
 - **Touch controller:** shown by default; hide it from the menu.

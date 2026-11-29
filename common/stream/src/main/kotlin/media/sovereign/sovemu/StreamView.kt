@@ -5,6 +5,7 @@ import android.os.Build
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import media.sovereign.sovemu.core.DisplayFilter
 import org.webrtc.EglBase
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceEglRenderer
@@ -19,13 +20,28 @@ import org.webrtc.VideoSink
  * WebRTC's SurfaceViewRenderer crops each frame to the view's shape (its "layout aspect ratio"
  * is the view's), so a SNES frame (256×224, nearly square) drawn into a 4:3 view lost its top
  * and bottom. Here the layout aspect ratio is always the frame's own, so the renderer crops
- * nothing and stretches the whole frame onto the surface, drawn by [SharpDrawer] so each console
- * pixel stays a sharp block rather than a blur.
+ * nothing and stretches the whole frame onto the surface, drawn by [FilterDrawer] through the
+ * system's display filter ([filter]; sharp pixels by default, each console pixel a solid block
+ * rather than a blur).
  */
 class StreamView(context: Context, egl: EglBase.Context) :
     SurfaceView(context),
     VideoSink {
     private val renderer = SurfaceEglRenderer("stream")
+    private val assets = context.applicationContext.assets
+    private val drawer = FilterDrawer {
+        assets.open(FILTER_SOURCE).bufferedReader().use { it.readText() }
+    }
+
+    /**
+     * How the picture is drawn: settable at any time, from the main thread; the next frame shows
+     * it (a paused game sends none until it resumes).
+     */
+    var filter: DisplayFilter
+        get() = drawer.filter
+        set(value) {
+            drawer.filter = value
+        }
 
     init {
         renderer.init(
@@ -38,7 +54,7 @@ class StreamView(context: Context, egl: EglBase.Context) :
                 }
             },
             EglBase.CONFIG_PLAIN,
-            SharpDrawer(),
+            drawer,
         )
         holder.addCallback(renderer)
         holder.addCallback(object : SurfaceHolder.Callback {
@@ -87,4 +103,9 @@ class StreamView(context: Context, egl: EglBase.Context) :
     }
 
     fun release() = renderer.release()
+
+    private companion object {
+        /** The reference shader (SovEmu's docs/display-filters.glsl, copied as it is). */
+        const val FILTER_SOURCE = "display-filters.glsl"
+    }
 }

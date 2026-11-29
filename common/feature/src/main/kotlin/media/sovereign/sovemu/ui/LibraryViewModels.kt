@@ -24,6 +24,7 @@ import media.sovereign.sovemu.Store
 import media.sovereign.sovemu.controllersSystem
 import media.sovereign.sovemu.core.CollectionsModel
 import media.sovereign.sovemu.core.ControllerSettingsModel
+import media.sovereign.sovemu.core.DisplayFiltersModel
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.GameIndex
 import media.sovereign.sovemu.core.GamePatch
@@ -182,4 +183,13 @@ class ControllerSettingsViewModel @Inject constructor(
     fun chose(system: String) {
         settings.controllersSystem = system
     }
+}
+
+/**
+ * *Display filters*, from the account menu: this user's filter for each system, read as the
+ * screen opens.
+ */
+@HiltViewModel
+class DisplayFiltersViewModel @Inject constructor(api: SovEmuApi) : ViewModel() {
+    val displayFilters = DisplayFiltersModel(api, viewModelScope).also { it.load() }
 }
