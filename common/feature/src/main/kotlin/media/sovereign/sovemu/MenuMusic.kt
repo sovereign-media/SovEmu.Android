@@ -21,11 +21,16 @@ import kotlinx.coroutines.launch
 import media.sovereign.sovemu.core.MenuTrack
 import media.sovereign.sovemu.core.MenuTracks
 import media.sovereign.sovemu.core.attempt
+import media.sovereign.sovemu.core.played
+import media.sovereign.sovemu.core.spacedShuffle
 
 /**
  * Background music for the menus: the server's tracks (`menuMusic`, signed `/media/music/…`
- * URLs; the app ships none), shuffled, one after another, reshuffled after the last. Streamed
- * through the API's HTTP client, so the server's proxy headers go with them. Fades in when the
+ * URLs; the app ships none), shuffled, one after another, reshuffled after the last, and never one
+ * again until at least two others have played: across a reshuffle too, and across launches, since
+ * the device remembers the last two (`spacedShuffle`). The player is handed that order rather
+ * than making its own. Streamed through the API's HTTP client, so the server's proxy headers go
+ * with them. Fades in when the
  * menus want it and out when they don't (a game starting, the app going to the background, the
  * switch turned off), keeping its place in the track. It gives way to other audio (the player's
  * audio focus: it pauses for a call, and ducks under a notification) and is silent with no tracks.
@@ -37,6 +42,14 @@ import media.sovereign.sovemu.core.attempt
 @OptIn(UnstableApi::class)
 class MenuMusic(context: Context, private val api: SovEmuApi, private val scope: CoroutineScope) {
     private val list = MenuTracks(SystemClock::elapsedRealtime)
+    private val prefs = context.getSharedPreferences("sovemu", Context.MODE_PRIVATE)
+
+    /** The tracks played last, oldest first, kept on the device for the next launch. */
+    private var recent: List<String> =
+        prefs.getString(RECENT_KEY, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+
+    /** The order the player is in, by track id. */
+    private var order: List<String> = emptyList()
     private val player: ExoPlayer = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(api.client)))
         .setAudioAttributes(
@@ -111,16 +124,16 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
             val same = list.update(fresh)
             failures = 0
             if (same) {
-                // Only the URLs renewed: the same place in the same track, from its new URL.
-                val index = player.currentMediaItemIndex
+                // Only the URLs renewed: the same place in the same track, from its new URL, and
+                // the same order (setting the items shuffles them afresh).
+                val playing = player.currentMediaItem?.mediaId
                 val position = player.currentPosition
-                player.setMediaItems(items(), index, position)
+                player.setMediaItems(items(), indexOf(playing) ?: 0, position)
             } else {
-                player.setMediaItems(items())
-                player.setShuffleOrder(
-                    ShuffleOrder.DefaultShuffleOrder(fresh.size, Random.nextLong()),
-                )
+                order = spacedShuffle(fresh.map { it.id }, recent)
+                player.setMediaItems(items(), indexOf(order.first()) ?: 0, 0)
             }
+            player.setShuffleOrder(shuffleOrder())
             player.prepare()
             if (wanted) start()
         }
@@ -129,6 +142,16 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
     private fun items() = list.tracks.map {
         MediaItem.Builder().setMediaId(it.id).setUri(it.url).build()
     }
+
+    /** Where the track [id] is in [list]; null when it is not. */
+    private fun indexOf(id: String?): Int? =
+        list.tracks.indexOfFirst { it.id == id }.takeIf { it >= 0 }
+
+    /** [order] as the player's shuffle order, over [list]'s indices. */
+    private fun shuffleOrder() = ShuffleOrder.DefaultShuffleOrder(
+        order.mapNotNull(::indexOf).toIntArray(),
+        Random.nextLong(),
+    )
 
     private fun start() {
         if (player.mediaItemCount == 0) return
@@ -164,6 +187,8 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
         if (id == announced) return
         val track = list.tracks.firstOrNull { it.id == id } ?: return
         announced = id
+        recent = recent.played(id)
+        prefs.edit().putString(RECENT_KEY, recent.joinToString("\n")).apply()
         onTrack(track)
     }
 
@@ -177,14 +202,15 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
                 announced = null
             }
             announce()
-            // Round to the first again: a new order for the next time through.
+            // Round to the first again: a new order for the next time through, starting with the
+            // track it came round to, and keeping the ones before it apart.
             val first = player.currentTimeline.getFirstWindowIndex(true)
+            val id = item?.mediaId
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
-                player.currentMediaItemIndex == first
+                player.currentMediaItemIndex == first && id != null
             ) {
-                player.setShuffleOrder(
-                    ShuffleOrder.DefaultShuffleOrder(player.mediaItemCount, Random.nextLong()),
-                )
+                order = spacedShuffle(order, recent.played(id), first = id)
+                player.setShuffleOrder(shuffleOrder())
             }
         }
 
@@ -212,6 +238,8 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
     }
 
     private companion object {
+        const val RECENT_KEY = "menuMusicRecent"
+
         /** Under the menus' sounds and a TV's usual volume: background, not foreground. */
         const val VOLUME = 0.5f
         const val FADE_MS = 600L
