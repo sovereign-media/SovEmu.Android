@@ -148,6 +148,13 @@ abstract class SovEmuActivity : ComponentActivity() {
             },
             quit = ::finish,
         )
+        // The music is the signed-in server's: read afresh for each account and server.
+        lifecycleScope.launch {
+            api.session.state.collect { auth ->
+                val account = (auth as? AuthState.Authenticated)?.accountId
+                music.signedIn(account?.let { "${settings.serverUrl}|$it" })
+            }
+        }
         // Where the app opens, from the accounts stored for the server (no request): undispatched,
         // so the state is decided before the first frame.
         lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) { api.session.start() }

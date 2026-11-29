@@ -29,7 +29,8 @@ import media.sovereign.sovemu.core.attempt
  * switch turned off), keeping its place in the track. It gives way to other audio (the player's
  * audio focus: it pauses for a call, and ducks under a notification) and is silent with no tracks.
  * The list is read again before the music starts once it is an hour old, so no signed URL is used
- * past its expiry. Main thread only.
+ * past its expiry. The list is only asked for with someone signed in, and is read afresh for each
+ * account and server ([signedIn]). Main thread only.
  */
 @OptIn(UnstableApi::class)
 class MenuMusic(context: Context, private val api: SovEmuApi, private val scope: CoroutineScope) {
@@ -52,6 +53,9 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
             addListener(Listener())
         }
     private var wanted = false
+
+    /** Whose list this is: the signed-in account and its server; null with nobody signed in. */
+    private var account: String? = null
     private var fade: Job? = null
     private var reading: Job? = null
 
@@ -65,6 +69,22 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
         if (on) resume() else fadeTo(0f, pause = true)
     }
 
+    /**
+     * Who is signed in now ([account], with its server; null: nobody). Another account or server
+     * has its own tracks: the old list (its URLs signed for the old one) goes, and the new one is
+     * read if the menus want music. Signing in is when the first list can be read at all: the
+     * sign-in screens want music too, but the server lists it only to someone signed in.
+     */
+    fun signedIn(account: String?) {
+        if (account == this.account) return
+        this.account = account
+        reading?.cancel()
+        list.forget()
+        failures = 0
+        player.clearMediaItems()
+        if (wanted) resume()
+    }
+
     /** Lets go of the player (the activity is going away). */
     fun release() {
         fade?.cancel()
@@ -75,7 +95,7 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
     /** Plays, reading the server's list first when it is stale. */
     private fun resume() {
         if (!list.stale()) return start()
-        if (reading?.isActive == true) return
+        if (account == null || reading?.isActive == true) return
         reading = scope.launch {
             // Signed out, or the server unreachable: no music, and the next resume asks again.
             val fresh = attempt { api.menuMusic() }.getOrNull() ?: return@launch
