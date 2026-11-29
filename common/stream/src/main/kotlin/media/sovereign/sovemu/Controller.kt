@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import media.sovereign.sovemu.core.Button
+import media.sovereign.sovemu.core.Connection
 import media.sovereign.sovemu.core.ControllerMapping
 import media.sovereign.sovemu.core.ControllerModel
 import media.sovereign.sovemu.core.Controllers
@@ -39,6 +40,7 @@ import media.sovereign.sovemu.core.LatencyCheck
 import media.sovereign.sovemu.core.LatencyCheckDefaults
 import media.sovereign.sovemu.core.Protocol
 import media.sovereign.sovemu.core.RebindCapture
+import media.sovereign.sovemu.core.UsbPadKind
 import media.sovereign.sovemu.core.axisInputs
 
 /**
@@ -58,6 +60,10 @@ class Controller {
     val devices: StateFlow<List<InputDeviceInfo>> = _devices.asStateFlow()
 
     private var inputManager: InputManager? = null
+    private var usbManager: android.hardware.usb.UsbManager? = null
+
+    /** Rumbles a USB pad the app reads itself ([connectUsb]); set by whoever reads them. */
+    var usbRumble: ((device: Int, strength: Float) -> Boolean)? = null
     private val keyboards = HashSet<Int>()
 
     /** The game reads analog sticks (a 3D system): the left stick no longer drives the D-pad. */
@@ -92,6 +98,7 @@ class Controller {
     fun start(context: Context) {
         val im = context.getSystemService(InputManager::class.java) ?: return
         inputManager = im
+        usbManager = context.getSystemService(android.hardware.usb.UsbManager::class.java)
         im.registerInputDeviceListener(listener, Handler(Looper.getMainLooper()))
         for (id in InputDevice.getDeviceIds().sorted()) add(id)
     }
@@ -143,7 +150,13 @@ class Controller {
     private fun connectPad(id: Int, d: InputDevice) {
         val name = d.name ?: "Controller"
         val model = Controllers.identify(d.vendorId, d.productId, name)
-        val port = mixer.connect(id, name, model, physical = d.descriptor)
+        val port = mixer.connect(
+            id,
+            name,
+            model,
+            physical = d.descriptor,
+            connection = connection(d),
+        )
         Log.i(TAG, "controller $id ($name, ${model.id}) connected as player ${port?.plus(1)}")
         // A model docs/CONTROLLERS.md does not know yet: worth adding.
         if (model.id.startsWith(
@@ -170,6 +183,47 @@ class Controller {
         return true
     }
 
+    /**
+     * How [d] is connected, for the controllers screen: USB when a device of its IDs is on USB
+     * (a cable, or a receiver), Bluetooth when it is otherwise external (Android 10+ says), else
+     * not known (built in, or older Android).
+     */
+    private fun connection(d: InputDevice): Connection? {
+        val onUsb = usbManager?.deviceList?.values?.any {
+            it.vendorId == d.vendorId && it.productId == d.productId
+        } == true
+        return when {
+            onUsb -> Connection.USB
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && d.isExternal -> Connection.BLUETOOTH
+            else -> null
+        }
+    }
+
+    /**
+     * A pad the app reads itself over USB (`UsbControllers`: one Android has no driver for), as
+     * [id], a device ID of its own: its events then come in through [onKey] and [onMotion] as any
+     * other pad's. Every Xbox-protocol pad is the Xbox model, whatever its IDs.
+     */
+    fun connectUsb(id: Int, name: String, kind: UsbPadKind) {
+        val model = when (kind) {
+            UsbPadKind.XBOX_360, UsbPadKind.XBOX_ONE -> ControllerModel(
+                "xbox",
+                media.sovereign.sovemu.core.Family.XBOX,
+            )
+
+            UsbPadKind.SWITCH_PRO -> ControllerModel(
+                "switch-pro",
+                media.sovereign.sovemu.core.Family.NINTENDO,
+            )
+        }
+        val port = mixer.connect(id, name, model, physical = "usb:$id", connection = Connection.USB)
+        Log.i(TAG, "USB controller $id ($name, ${model.id}) connected as player ${port?.plus(1)}")
+        publish()
+    }
+
+    /** A USB pad ([connectUsb]) is gone. */
+    fun disconnectUsb(id: Int) = remove(id)
+
     private fun publish() {
         _devices.value = mixer.devices()
     }
@@ -183,14 +237,39 @@ class Controller {
      * over Bluetooth exposes no lights, so it rumbles. Returns whether it could do either.
      */
     fun identify(device: Int, scope: CoroutineScope): Boolean {
-        val d = InputDevice.getDevice(device) ?: return false
         val port = mixer.devices().firstOrNull { it.device == device }?.port
         val pulses = Identify.pulses(port)
+        usbRumble?.let { rumble ->
+            if (isUsb(device)) return rumbleUsb(device, pulses, rumble, scope)
+        }
+        val d = InputDevice.getDevice(device) ?: return false
         val rumbled = rumble(d, pulses)
         val blinked = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             blink(d, pulses, (port ?: 0) + 1, scope)
         return rumbled || blinked
     }
+
+    /** A USB pad's rumble, pulsed as Android's waveform pulses the others. */
+    private fun rumbleUsb(
+        device: Int,
+        pulses: Int,
+        rumble: (Int, Float) -> Boolean,
+        scope: CoroutineScope,
+    ): Boolean {
+        if (!rumble(device, 0f)) return false
+        scope.launch {
+            repeat(pulses) {
+                rumble(device, 1f)
+                delay(Identify.RUMBLE_MS)
+                rumble(device, 0f)
+                delay(Identify.RUMBLE_GAP_MS)
+            }
+        }
+        return true
+    }
+
+    /** One of the app's own USB pads ([connectUsb]): device IDs Android never gives. */
+    private fun isUsb(device: Int) = device < 0 && device != InputMixer.KEYBOARD_DEVICE
 
     private fun rumble(d: InputDevice, pulses: Int): Boolean {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -591,6 +670,8 @@ class Controller {
      * moved, which is what [startLatencyCheck] times.
      */
     fun hasAnalog(device: Int): Boolean {
+        // Every pad the app reads over USB has two sticks.
+        if (isUsb(device)) return true
         val d = InputDevice.getDevice(device) ?: return false
         return ANALOG_AXES.any { d.getMotionRange(it, InputDevice.SOURCE_JOYSTICK) != null }
     }

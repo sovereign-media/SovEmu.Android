@@ -1,8 +1,10 @@
 package media.sovereign.sovemu
 
+import android.app.Instrumentation
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -44,6 +46,7 @@ import androidx.navigation3.ui.NavDisplay
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import java.util.concurrent.Executors
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
@@ -53,6 +56,8 @@ import media.sovereign.sovemu.core.ClientInfo
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.IdlePicker
 import media.sovereign.sovemu.core.SystemSummary
+import media.sovereign.sovemu.core.UsbPadKind
+import media.sovereign.sovemu.core.UsbPadState
 import media.sovereign.sovemu.ui.HomeViewModel
 import media.sovereign.sovemu.ui.LaunchPage
 import media.sovereign.sovemu.ui.LaunchScreens
@@ -101,6 +106,35 @@ abstract class SovEmuActivity : ComponentActivity() {
 
     private lateinit var presence: InputPresence
     private val controller = Controller()
+
+    // Wired pads Android has no driver for (Fire OS has none for Xbox pads), read over USB here
+    // and given to this activity as the key and motion events any other pad sends.
+    private lateinit var usbPads: UsbControllers
+    private val usbEvents = UsbPadEvents(
+        keys = ::dispatchKeyEvent,
+        motion = ::dispatchGenericMotionEvent,
+        // A game being played, or the remap screen waiting: straight here, every button itself.
+        direct = {
+            controller.capturing ||
+                (::shell.isInitialized && shell.playing && controller.toGame)
+        },
+        // Anything else through Android's input, to whichever of this app's windows has the
+        // focus (an open menu is a window of its own).
+        inject = { event -> injector.execute { injectKey(event) } },
+    )
+
+    /** Injects off the main thread, which Android's injection must not be called from, in order. */
+    private val injector = Executors.newSingleThreadExecutor()
+    private val instrumentation = Instrumentation()
+
+    private fun injectKey(event: KeyEvent) {
+        try {
+            instrumentation.sendKeySync(event)
+        } catch (e: SecurityException) {
+            // Another app's window has the focus (a system dialog): not ours to give keys to.
+            Log.i("SovEmu.Input", "USB pad key not delivered: ${e.message}")
+        }
+    }
     private lateinit var music: MenuMusic
 
     /** The app is in the foreground (the menus' music plays only then). */
@@ -134,6 +168,23 @@ abstract class SovEmuActivity : ComponentActivity() {
         // WebRTC's factory and the device's decoders, ready before the first game asks.
         lifecycleScope.launch { WebRtc.warm(applicationContext) }
         controller.start(this)
+        usbPads = UsbControllers(
+            this,
+            object : UsbControllers.Sink {
+                override fun connected(id: Int, name: String, kind: UsbPadKind) =
+                    controller.connectUsb(id, name, kind)
+
+                override fun changed(id: Int, state: UsbPadState, atMs: Long) =
+                    usbEvents.changed(id, state, atMs)
+
+                override fun disconnected(id: Int) {
+                    usbEvents.gone(id)
+                    controller.disconnectUsb(id)
+                }
+            },
+        )
+        controller.usbRumble = usbPads::rumble
+        usbPads.start()
         presence = InputPresence(this, controller, tv)
         music = MenuMusic(this, api, lifecycleScope)
         shell = Shell(
@@ -217,6 +268,8 @@ abstract class SovEmuActivity : ComponentActivity() {
 
     override fun onDestroy() {
         music.release()
+        usbPads.stop()
+        injector.shutdown()
         controller.stop()
         super.onDestroy()
     }
