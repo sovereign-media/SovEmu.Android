@@ -160,8 +160,10 @@ checkout this is a submodule of, and the build tells you which operations no lon
   pixels (the default), Smooth, Scanlines, CRT, Handheld LCD or Composite. One choice per system,
   saved on the server, so the web and iOS clients draw it too; a filter the app does not know is
   drawn sharp. Picking one in a game resumes it with the new filter. Each is one shader pass
-  straight from the decoded frame (`FilterDrawer`), compiled the first time it is drawn: no
-  render target, no copy of the frame, no work on the CPU per frame beyond its uniforms.
+  over the screen (`FilterDrawer`), compiled the first time it is drawn, with no work on the CPU
+  per frame beyond its uniforms: straight from a hardware decoder's image, and from a software
+  decoder's Y, U and V planes once they are converted to RGB at the frame's own size (one small
+  pass into a texture made once), so every read of the frame is one texture read either way.
 - **Fast-forward:** hold Select+R.
 - **Rewind:** hold Select+L.
 - **Touch controller:** shown by default; hide it from the menu.

@@ -8,6 +8,7 @@ import kotlin.math.ceil
 import kotlin.math.round
 import media.sovereign.sovemu.core.DisplayFilter
 import org.webrtc.GlShader
+import org.webrtc.GlTextureFrameBuffer
 import org.webrtc.GlUtil
 import org.webrtc.Logging
 import org.webrtc.RendererCommon
@@ -15,9 +16,8 @@ import org.webrtc.RendererCommon
 /**
  * Draws the game's picture through its system's display filter (SovEmu's
  * docs/DISPLAY_FILTERS.md): sharp pixels, smooth, scanlines, a CRT, a handheld's LCD or a
- * composite signal, each one pass straight from the decoded frame, with the reference shader
- * every client draws (`assets/display-filters.glsl`, a byte-for-byte copy of SovEmu's
- * docs/display-filters.glsl).
+ * composite signal, with the reference shader every client draws (`assets/display-filters.glsl`,
+ * a byte-for-byte copy of SovEmu's docs/display-filters.glsl).
  *
  * WebRTC's own drawer ([org.webrtc.GlRectDrawer]) samples bilinearly, which spreads every edge
  * over a whole console pixel: 7–14 screen pixels on a 1080p TV (measured on a Fire TV Stick for
@@ -25,10 +25,15 @@ import org.webrtc.RendererCommon
  * solid block of the same width at any scale, blended only in the last screen pixel before an
  * edge.
  *
- * A program for each decoder output ([Kind]) and filter, compiled on the GL thread the first
- * time it is drawn and kept until [release], so a frame costs only its uniforms: no render
- * target, no copy of the frame, nothing allocated. [filter] may change at any time, from any
- * thread; the next frame is drawn with it.
+ * A hardware decoder's image (OES) or an RGB texture is filtered straight onto the screen, one
+ * read of the texture for each read of the frame. A software decoder's Y, U and V planes would
+ * cost three reads for each (CRT 9 a screen pixel, Composite 15), so they are first converted to
+ * RGB once, at the frame's own size ([YuvToRgb]: 512×448 is 11% of a 1080p screen's pixels, a
+ * third of a read each), and that texture filtered like any other.
+ *
+ * A program for each filter and kind of texture, compiled on the GL thread the first time it is
+ * drawn and kept until [release], so a frame costs only its uniforms and nothing is allocated.
+ * [filter] may change at any time, from any thread; the next frame is drawn with it.
  */
 class FilterDrawer(
     /** The reference shader's source, read once, on the GL thread, when the first is compiled. */
@@ -45,32 +50,22 @@ class FilterDrawer(
      * where [GlShader.getUniformLocation] would throw.
      */
     private class Program(val shader: GlShader, private val id: Int) {
-        private fun at(name: String) = GLES20.glGetUniformLocation(id, name)
+        fun at(name: String) = GLES20.glGetUniformLocation(id, name)
         val texMat = at("tex_mat")
         val sourceSize = at("sourceSize")
         val outputSize = at("outputSize")
-        val texSize = at("tex_size")
-        val chromaSize = at("chroma_size")
     }
 
     /** Compiled so far, at `kind.ordinal * filters + filter.ordinal`. */
     private val programs = arrayOfNulls<Program>(Kind.entries.size * DisplayFilter.entries.size)
 
-    private val current = IntArray(1)
-
     /** Programs that would not compile here, as [programs]. */
     private val failed = BooleanArray(programs.size)
 
+    private val yuv = YuvToRgb()
+
     /** One texture, for [drawOes] and [drawRgb], so a frame allocates nothing. */
     private val single = IntArray(1)
-
-    /**
-     * The luma texture's grid last worked out (a software decoder's planes), and what from: the
-     * same for every frame until the stream's size changes.
-     */
-    private var grid: TextureGrid? = null
-    private var chroma: TextureGrid? = null
-    private val gridFrom = FloatArray(6)
 
     override fun drawOes(
         oesTextureId: Int,
@@ -109,6 +104,7 @@ class FilterDrawer(
         draw(GLES20.GL_TEXTURE_2D, single, viewportX, viewportY, viewportWidth, viewportHeight)
     }
 
+    /** Converted to RGB at the frame's size ([YuvToRgb]), then filtered as an RGB texture. */
     override fun drawYuv(
         yuvTextures: IntArray,
         texMatrix: FloatArray,
@@ -119,8 +115,17 @@ class FilterDrawer(
         viewportWidth: Int,
         viewportHeight: Int,
     ) {
-        prepare(Kind.Yuv, texMatrix, frameWidth, frameHeight, viewportWidth, viewportHeight)
-        draw(GLES20.GL_TEXTURE_2D, yuvTextures, viewportX, viewportY, viewportWidth, viewportHeight)
+        val rgb = yuv.convert(yuvTextures, texMatrix, frameWidth, frameHeight)
+        drawRgb(
+            rgb,
+            YuvToRgb.UPRIGHT,
+            frameWidth,
+            frameHeight,
+            viewportX,
+            viewportY,
+            viewportWidth,
+            viewportHeight,
+        )
     }
 
     override fun release() {
@@ -128,6 +133,7 @@ class FilterDrawer(
             programs[i]?.shader?.release()
             programs[i] = null
         }
+        yuv.release()
     }
 
     private fun prepare(
@@ -146,31 +152,6 @@ class FilterDrawer(
         GLES20.glUniformMatrix4fv(program.texMat, 1, false, texMatrix, 0)
         GLES20.glUniform2f(program.sourceSize, frameWidth.toFloat(), frameHeight.toFloat())
         GLES20.glUniform2f(program.outputSize, viewportWidth.toFloat(), viewportHeight.toFloat())
-        if (kind == Kind.Yuv) {
-            val luma = grid(texMatrix, frameWidth, frameHeight)
-            val chroma = chroma ?: luma.chroma().also { chroma = it }
-            GLES20.glUniform2f(program.texSize, luma.width, luma.height)
-            GLES20.glUniform2f(program.chromaSize, chroma.width, chroma.height)
-        }
-    }
-
-    private fun grid(texMatrix: FloatArray, frameWidth: Int, frameHeight: Int): TextureGrid {
-        val from = gridFrom
-        val known = grid
-        if (known != null && from[0] == texMatrix[0] && from[1] == texMatrix[1] &&
-            from[2] == texMatrix[4] && from[3] == texMatrix[5] &&
-            from[4] == frameWidth.toFloat() && from[5] == frameHeight.toFloat()
-        ) {
-            return known
-        }
-        from[0] = texMatrix[0]
-        from[1] = texMatrix[1]
-        from[2] = texMatrix[4]
-        from[3] = texMatrix[5]
-        from[4] = frameWidth.toFloat()
-        from[5] = frameHeight.toFloat()
-        chroma = null
-        return TextureGrid.of(texMatrix, frameWidth, frameHeight).also { grid = it }
     }
 
     /**
@@ -198,47 +179,157 @@ class FilterDrawer(
 
     private fun compile(kind: Kind, filter: DisplayFilter): Program {
         val shader = GlShader(FilterShaders.VERTEX, FilterShaders.fragment(kind, filter, reference))
-        shader.useProgram()
-        // GlShader keeps its program's id to itself; it is the one in use now.
-        GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, current, 0)
-        val program = Program(shader, current[0])
-        val samplers = if (kind == Kind.Yuv) listOf("y_tex", "u_tex", "v_tex") else listOf("tex")
-        for ((unit, name) in samplers.withIndex()) {
-            GLES20.glUniform1i(GLES20.glGetUniformLocation(current[0], name), unit)
-        }
+        val program = Program(shader, useAndGetId(shader))
+        GLES20.glUniform1i(program.at("tex"), 0)
         GlUtil.checkNoGLES2Error("FilterDrawer: $kind $filter")
         return program
     }
 
-    private fun draw(target: Int, textures: IntArray, x: Int, y: Int, width: Int, height: Int) {
-        for (unit in textures.indices) {
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
-            GLES20.glBindTexture(target, textures[unit])
-        }
-        GLES20.glViewport(x, y, width, height)
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-        for (unit in textures.indices.reversed()) {
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
-            GLES20.glBindTexture(target, 0)
-        }
-    }
-
     private companion object {
         const val TAG = "FilterDrawer"
-        val FULL_RECTANGLE: FloatBuffer =
-            GlUtil.createFloatBuffer(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
-        val FULL_RECTANGLE_TEXTURE: FloatBuffer =
-            GlUtil.createFloatBuffer(floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f))
     }
 }
 
-/** What a decoder hands the drawer: an external image, an RGB texture, or Y, U and V planes. */
-internal enum class Kind { Oes, Rgb, Yuv }
+/** A texture the filters read: an external image (a hardware decoder's) or an RGB texture. */
+internal enum class Kind { Oes, Rgb }
+
+/**
+ * A software decoder's Y, U and V planes as one RGB texture of the frame's own size, upright
+ * (its row 0 the frame's bottom, as GL's are), LINEAR and clamped to the edge, which the filters
+ * then read as any RGB texture ([UPRIGHT] is its texture matrix). One pass of three reads a
+ * frame pixel into a target made once and made again only when the frame's size changes.
+ *
+ * Each pixel of the target is one of luma's, so luma is read at its texels' centres, and chroma
+ * as SharpDrawer read it, on its own sharp grid (its texels two of the target's pixels each way):
+ * every luma pixel gets its own pair's colour, never a blend of two pairs, so Sharp pixels stay
+ * solid in colour too. Converted as WebRTC's own drawer converts: BT.601, limited range.
+ */
+internal class YuvToRgb {
+    private var shader: GlShader? = null
+    private var texMat = -1
+    private var chromaGrid = -1
+    private var target: GlTextureFrameBuffer? = null
+
+    /** The framebuffer bound before, given back after: a frame listener draws into its own. */
+    private val bound = IntArray(1)
+
+    /** The chroma grid last worked out, and what from. */
+    private var chroma: TextureGrid? = null
+    private var chromaScaleX = 1f
+    private var chromaScaleY = 1f
+    private val gridFrom = FloatArray(6)
+
+    /** Converts the planes; returns the RGB texture, `frameWidth` × `frameHeight`. */
+    fun convert(planes: IntArray, texMatrix: FloatArray, frameWidth: Int, frameHeight: Int): Int {
+        val shader = shader ?: compile()
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, bound, 0)
+        val target = target ?: GlTextureFrameBuffer(GLES20.GL_RGBA).also { target = it }
+        // Allocates only when the size changes.
+        target.setSize(frameWidth, frameHeight)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target.frameBufferId)
+        shader.useProgram()
+        shader.setVertexAttribArray("in_pos", 2, FULL_RECTANGLE)
+        shader.setVertexAttribArray("in_tc", 2, FULL_RECTANGLE_TEXTURE)
+        GLES20.glUniformMatrix4fv(texMat, 1, false, texMatrix, 0)
+        val grid = chromaGrid(texMatrix, frameWidth, frameHeight)
+        GLES20.glUniform4f(chromaGrid, grid.width, grid.height, chromaScaleX, chromaScaleY)
+        for (unit in planes.indices) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, planes[unit])
+        }
+        GLES20.glViewport(0, 0, frameWidth, frameHeight)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        for (unit in planes.indices.reversed()) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bound[0])
+        return target.textureId
+    }
+
+    private fun chromaGrid(texMatrix: FloatArray, frameWidth: Int, frameHeight: Int): TextureGrid {
+        val from = gridFrom
+        val known = chroma
+        if (known != null && from[0] == texMatrix[0] && from[1] == texMatrix[1] &&
+            from[2] == texMatrix[4] && from[3] == texMatrix[5] &&
+            from[4] == frameWidth.toFloat() && from[5] == frameHeight.toFloat()
+        ) {
+            return known
+        }
+        from[0] = texMatrix[0]
+        from[1] = texMatrix[1]
+        from[2] = texMatrix[4]
+        from[3] = texMatrix[5]
+        from[4] = frameWidth.toFloat()
+        from[5] = frameHeight.toFloat()
+        val luma = TextureGrid.of(texMatrix, frameWidth, frameHeight)
+        val grid = luma.chroma()
+        // The target's pixels are luma's, so a chroma texel covers this many of them.
+        chromaScaleX = luma.width / grid.width
+        chromaScaleY = luma.height / grid.height
+        return grid.also { chroma = it }
+    }
+
+    private fun compile(): GlShader {
+        val shader = GlShader(FilterShaders.VERTEX, FilterShaders.YUV_TO_RGB)
+        val id = useAndGetId(shader)
+        texMat = GLES20.glGetUniformLocation(id, "tex_mat")
+        chromaGrid = GLES20.glGetUniformLocation(id, "chroma_grid")
+        for ((unit, name) in listOf("y_tex", "u_tex", "v_tex").withIndex()) {
+            GLES20.glUniform1i(GLES20.glGetUniformLocation(id, name), unit)
+        }
+        GlUtil.checkNoGLES2Error("FilterDrawer: Y, U and V to RGB")
+        this.shader = shader
+        return shader
+    }
+
+    fun release() {
+        shader?.release()
+        shader = null
+        target?.release()
+        target = null
+        chroma = null
+    }
+
+    companion object {
+        /**
+         * The converted texture's matrix: none. Its row 0 is the frame's bottom, as the quad's
+         * texture coordinates (and so `frame()`) expect of a texture that is not flipped.
+         */
+        val UPRIGHT = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
+    }
+}
+
+/** Puts [shader]'s program in use and returns its id, which [GlShader] keeps to itself. */
+private fun useAndGetId(shader: GlShader): Int {
+    shader.useProgram()
+    val id = IntArray(1)
+    GLES20.glGetIntegerv(GLES20.GL_CURRENT_PROGRAM, id, 0)
+    return id[0]
+}
+
+private val FULL_RECTANGLE: FloatBuffer =
+    GlUtil.createFloatBuffer(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
+private val FULL_RECTANGLE_TEXTURE: FloatBuffer =
+    GlUtil.createFloatBuffer(floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f))
+
+private fun draw(target: Int, textures: IntArray, x: Int, y: Int, width: Int, height: Int) {
+    for (unit in textures.indices) {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+        GLES20.glBindTexture(target, textures[unit])
+    }
+    GLES20.glViewport(x, y, width, height)
+    GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+    for (unit in textures.indices.reversed()) {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
+        GLES20.glBindTexture(target, 0)
+    }
+}
 
 /**
  * The drawer's programs, put together as the reference asks (display-filters.glsl's header): a
  * precision line, `#define FILTER n`, the `sourceSize` and `outputSize` uniforms and the `uv`
- * varying, then this decoder output's `frame()`, the reference as it is, and `main`.
+ * varying, then the texture's `frame()`, the reference as it is, and `main`.
  */
 internal object FilterShaders {
     /**
@@ -277,41 +368,11 @@ varying vec2 uv;
      * hardware decoder pads its output, and a read past the frame would blend in the padding),
      * then through WebRTC's matrix, which crops, flips and turns.
      */
-    private const val TO_TEXTURE = """uniform mat4 tex_mat;
-vec2 frameToTexture(vec2 p) {
+    private const val FRAME = """uniform mat4 tex_mat;
+vec3 frame(vec2 p) {
   vec2 edge = 0.5 / sourceSize;
   p = clamp(p, edge, 1.0 - edge);
-  return (tex_mat * vec4(p.x, 1.0 - p.y, 0.0, 1.0)).xy;
-}
-"""
-
-    private const val ONE_TEXTURE = """vec3 frame(vec2 p) {
-  return texture2D(tex, frameToTexture(p)).rgb;
-}
-"""
-
-    /**
-     * Y, U and V, converted as WebRTC's own drawer converts (BT.601, limited range). Chroma is a
-     * quarter of the frame (each sample two luma pixels each way), so it is read where it reads
-     * as an RGB frame would: each luma pixel's centre gets its own pair's chroma, and between two
-     * pairs it blends over one luma pixel. Sharp pixels then stay solid in colour too (read
-     * where luma is, each colour would blend into its neighbour's).
-     */
-    private const val YUV = """uniform sampler2D y_tex;
-uniform sampler2D u_tex;
-uniform sampler2D v_tex;
-uniform vec2 tex_size;
-uniform vec2 chroma_size;
-vec3 frame(vec2 p) {
-  vec2 t = frameToTexture(p);
-  vec2 m = (t * tex_size - 0.5) * 0.5;
-  vec2 c = (floor(m) + 0.5 + clamp(2.0 * fract(m) - 1.0, 0.0, 1.0)) / chroma_size;
-  float y = texture2D(y_tex, t).r * 1.16438;
-  float u = texture2D(u_tex, c).r;
-  float v = texture2D(v_tex, c).r;
-  return vec3(y + 1.59603 * v - 0.874202,
-    y - 0.391762 * u - 0.812968 * v + 0.531668,
-    y + 2.01723 * u - 1.08563);
+  return texture2D(tex, (tex_mat * vec4(p.x, 1.0 - p.y, 0.0, 1.0)).xy).rgb;
 }
 """
 
@@ -321,18 +382,48 @@ void main() {
 }
 """
 
+    /**
+     * [YuvToRgb]'s pass: each fragment one luma texel's centre. `chroma_grid` is the chroma
+     * planes' size in texels (xy) and the target's pixels each covers (zw); `sharp` is
+     * SharpDrawer's, so chroma is read where it read it.
+     */
+    val YUV_TO_RGB = PRECISION + """varying vec2 uv;
+uniform mat4 tex_mat;
+uniform vec4 chroma_grid;
+uniform sampler2D y_tex;
+uniform sampler2D u_tex;
+uniform sampler2D v_tex;
+vec2 sharp(vec2 p, vec4 g) {
+  vec2 texel = p * g.xy;
+  vec2 base = floor(texel);
+  vec2 d = texel - base - 0.5;
+  vec2 scale = max(g.zw, 1.0);
+  vec2 inside = 0.5 - 0.5 / scale;
+  return (base + (d - clamp(d, -inside, inside)) * scale + 0.5) / g.xy;
+}
+void main() {
+  vec2 t = (tex_mat * vec4(uv.x, 1.0 - uv.y, 0.0, 1.0)).xy;
+  float y = texture2D(y_tex, t).r * 1.16438;
+  vec2 c = sharp(t, chroma_grid);
+  float u = texture2D(u_tex, c).r;
+  float v = texture2D(v_tex, c).r;
+  gl_FragColor = vec4(y + 1.59603 * v - 0.874202,
+    y - 0.391762 * u - 0.812968 * v + 0.531668,
+    y + 2.01723 * u - 1.08563, 1.0);
+}
+"""
+
     fun fragment(kind: Kind, filter: DisplayFilter, reference: String): String = buildString {
         // An extension directive comes before anything else.
         if (kind == Kind.Oes) append("#extension GL_OES_EGL_image_external : require\n")
         append(PRECISION)
         append("#define FILTER ").append(filter.ordinal).append('\n')
         append(INPUTS)
-        append(TO_TEXTURE)
         when (kind) {
-            Kind.Oes -> append("uniform samplerExternalOES tex;\n").append(ONE_TEXTURE)
-            Kind.Rgb -> append("uniform sampler2D tex;\n").append(ONE_TEXTURE)
-            Kind.Yuv -> append(YUV)
+            Kind.Oes -> append("uniform samplerExternalOES tex;\n")
+            Kind.Rgb -> append("uniform sampler2D tex;\n")
         }
+        append(FRAME)
         append(reference)
         append(MAIN)
     }

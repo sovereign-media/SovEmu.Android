@@ -100,16 +100,35 @@ class FilterDrawerTest {
     }
 
     @Test
-    fun eachDecoderOutputReadsItsOwnTextures() {
+    fun eachTextureKindReadsItsOwnSampler() {
         val oes = FilterShaders.fragment(Kind.Oes, DisplayFilter.SHARP, reference)
         assertTrue(oes.contains("uniform samplerExternalOES tex;"))
-        val rgb = FilterShaders.fragment(Kind.Rgb, DisplayFilter.SHARP, reference)
+        val rgb = FilterShaders.fragment(Kind.Rgb, DisplayFilter.CRT, reference)
         assertTrue(rgb.contains("uniform sampler2D tex;"))
-        val yuv = FilterShaders.fragment(Kind.Yuv, DisplayFilter.CRT, reference)
-        for (name in listOf("y_tex", "u_tex", "v_tex", "tex_size", "chroma_size")) {
-            assertTrue(name, yuv.contains(name))
+        // Y, U and V never reach a filter: they are RGB by then, one read for each of its reads.
+        for (kind in Kind.entries) {
+            val source = FilterShaders.fragment(kind, DisplayFilter.COMPOSITE, reference)
+            assertFalse(source.contains("y_tex"))
+            assertEquals(1, Regex("texture2D").findAll(source).count())
         }
         // The vertex shader hands over the frame's own space, top left at (0,0).
         assertTrue(FilterShaders.VERTEX.contains("uv = vec2(in_tc.x, 1.0 - in_tc.y);"))
+    }
+
+    @Test
+    fun yuvIsConvertedInOnePassOfThreeReads() {
+        val source = FilterShaders.YUV_TO_RGB
+        assertEquals(3, Regex("texture2D").findAll(source).count())
+        assertTrue(source.startsWith("#ifdef GL_FRAGMENT_PRECISION_HIGH"))
+        // Chroma on its own sharp grid, as SharpDrawer read it.
+        assertTrue(source.contains("vec2 c = sharp(t, chroma_grid);"))
+        assertFalse("not a filter", source.contains("filtered()"))
+    }
+
+    @Test
+    fun theConvertedTextureIsReadUpright() {
+        // No crop, flip or turn: frame() already turns the frame's top-left origin into GL's.
+        val identity = FloatArray(16).also { for (i in 0 until 4) it[i * 5] = 1f }
+        assertArrayEquals(identity, YuvToRgb.UPRIGHT, 0f)
     }
 }
