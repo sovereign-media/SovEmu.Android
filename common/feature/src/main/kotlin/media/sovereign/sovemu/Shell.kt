@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -55,6 +56,7 @@ import media.sovereign.sovemu.core.AuthState
 import media.sovereign.sovemu.core.ClientInfo
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.IdlePicker
+import media.sovereign.sovemu.core.MenuTrack
 import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.User
 import media.sovereign.sovemu.ui.HomeViewModel
@@ -63,6 +65,7 @@ import media.sovereign.sovemu.ui.LaunchScreens
 import media.sovereign.sovemu.ui.LocalApi
 import media.sovereign.sovemu.ui.LocalBackground
 import media.sovereign.sovemu.ui.Nav
+import media.sovereign.sovemu.ui.NowPlayingToast
 import media.sovereign.sovemu.ui.PlayerScreen
 import media.sovereign.sovemu.ui.PlayerViewModel
 import media.sovereign.sovemu.ui.QuitConfirm
@@ -120,6 +123,9 @@ sealed interface Route {
     }
 }
 
+/** A track that started, for the toast: [key] new for each start, so the same track twice shows twice. */
+data class NowPlaying(val key: Int, val track: MenuTrack)
+
 /**
  * What the shared app holds of the activity: the singletons, the window's controllers, music and
  * screensaver, and the app-wide settings the account menu switches. The activity makes one and
@@ -150,6 +156,15 @@ class Shell(
     /** True while a game is playing: controller input goes to the game, not the UI. */
     var playing = false
         private set
+
+    /** The track that started last, for the now-playing toast; [NowPlaying.key] new each time. */
+    var nowPlaying by mutableStateOf<NowPlaying?>(null)
+        private set
+
+    /** A track has started: the toast names it. */
+    fun trackStarted(track: MenuTrack) {
+        nowPlaying = NowPlaying((nowPlaying?.key ?: 0) + 1, track)
+    }
 
     /** The screens want music (not in a game, switched on). */
     var menusWantMusic = false
@@ -379,6 +394,12 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
                     remember(systems) { systems.associateBy { it.id } },
                     store::randomScreensaverGame,
                 )
+            }
+        }
+        // The track that just started, named at the top left: only while the music plays.
+        nowPlaying?.let { now ->
+            if (musicOn && route !is Route.Play && !idle.on) {
+                key(now.key) { NowPlayingToast(now.track, Modifier.align(Alignment.TopStart)) }
             }
         }
         if (confirmQuit) QuitConfirm(onStay = { confirmQuit = false }, onQuit = quit)

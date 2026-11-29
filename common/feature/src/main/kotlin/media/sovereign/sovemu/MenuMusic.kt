@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import media.sovereign.sovemu.core.MenuTrack
 import media.sovereign.sovemu.core.MenuTracks
 import media.sovereign.sovemu.core.attempt
 
@@ -29,7 +30,8 @@ import media.sovereign.sovemu.core.attempt
  * switch turned off), keeping its place in the track. It gives way to other audio (the player's
  * audio focus: it pauses for a call, and ducks under a notification) and is silent with no tracks.
  * The list is read again before the music starts once it is an hour old, so no signed URL is used
- * past its expiry. The list is only asked for with someone signed in, and is read afresh for each
+ * past its expiry. Each track that starts is told to [onTrack], for the now-playing toast; one
+ * playing again after a fade out is not. The list is only asked for with someone signed in, and is read afresh for each
  * account and server ([signedIn]). Main thread only.
  */
 @OptIn(UnstableApi::class)
@@ -56,6 +58,12 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
 
     /** Whose list this is: the signed-in account and its server; null with nobody signed in. */
     private var account: String? = null
+
+    /** Told each time a track starts. */
+    var onTrack: (MenuTrack) -> Unit = {}
+
+    /** The track last told to [onTrack]; null once it has ended, so the next one is told. */
+    private var announced: String? = null
     private var fade: Job? = null
     private var reading: Job? = null
 
@@ -81,6 +89,7 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
         reading?.cancel()
         list.forget()
         failures = 0
+        announced = null
         player.clearMediaItems()
         if (wanted) resume()
     }
@@ -145,8 +154,29 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
         }
     }
 
+    /**
+     * Tells [onTrack] of the track playing, unless it was told of it already: a list read again
+     * with renewed URLs, or a fade back in after a game, goes on with the same track.
+     */
+    private fun announce() {
+        if (!player.isPlaying) return
+        val id = player.currentMediaItem?.mediaId ?: return
+        if (id == announced) return
+        val track = list.tracks.firstOrNull { it.id == id } ?: return
+        announced = id
+        onTrack(track)
+    }
+
     private inner class Listener : Player.Listener {
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            // The last track ended, or played through and starts again: a new song either way.
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ||
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
+            ) {
+                announced = null
+            }
+            announce()
             // Round to the first again: a new order for the next time through.
             val first = player.currentTimeline.getFirstWindowIndex(true)
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
@@ -159,7 +189,9 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying) failures = 0
+            if (!isPlaying) return
+            failures = 0
+            announce()
         }
 
         /**

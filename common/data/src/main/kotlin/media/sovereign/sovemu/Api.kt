@@ -438,7 +438,7 @@ class SovEmuApi(
 
     /** The menus' music: the server's tracks, each a signed URL made absolute. */
     suspend fun menuMusic(): List<MenuTrack> = query(MenuMusicQuery()).menuMusic.mapNotNull { t ->
-        media(t.url)?.let { MenuTrack(t.id, it) }
+        media(t.url)?.let { MenuTrack(t.id, it, t.title, t.artist) }
     }
     suspend fun home(): HomeFeed = query(HomeQuery()).let { d ->
         val h = d.home
