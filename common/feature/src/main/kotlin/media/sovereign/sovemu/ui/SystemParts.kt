@@ -586,12 +586,13 @@ fun FilterDrawer(
     // Drawn in the page's own window (a Dialog window loses Back on some TVs): Back closes it,
     // and the focus cannot leave it for the grid behind.
     BackHandler(onBack = onClose)
+    DimNavEffect(true, onClose)
     LaunchedEffect(Unit) {
         withFrameNanos { }
         runCatching { first.requestFocus() }
     }
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA))
             .clickable(remember { MutableInteractionSource() }, null, onClick = onClose)
             .onPreviewKeyEvent { e ->
                 if (

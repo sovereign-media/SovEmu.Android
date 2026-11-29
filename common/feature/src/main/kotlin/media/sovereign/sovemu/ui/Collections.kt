@@ -65,6 +65,7 @@ fun CollectionsDrawer(
     var typing by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     BackHandler(onBack = onClose)
+    DimNavEffect(true, onClose)
     // Once loaded: the first collection, or the field when there are none yet.
     LaunchedEffect(choices != null || error != null) {
         if (choices == null && error == null) return@LaunchedEffect
@@ -84,7 +85,7 @@ fun CollectionsDrawer(
     }
 
     Box(
-        modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+        modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA))
             .clickable(remember { MutableInteractionSource() }, null, onClick = onClose),
         contentAlignment = Alignment.CenterEnd,
     ) {

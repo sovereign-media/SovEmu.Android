@@ -39,7 +39,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * A panel on the right edge over a dimmed screen, shown while [item] is set: it slides in and
+ * A panel on the right edge over a dimmed screen (the navigation too, [DimNavEffect]), shown
+ * while [item] is set: it slides in and
  * slides out when [item] goes back to null, still showing the last item. A tap on the dimmed
  * screen closes it; Back is the screen's to handle, since the screen knows where the focus goes
  * next.
@@ -62,6 +63,7 @@ fun <T : Any> SidePanel(
     val last = remember { arrayOfNulls<Any>(1) }
     if (item != null) last[0] = item
     val open = item != null
+    DimNavEffect(open, onClose)
     // Whether the focus is in the panel, as its focus group reports.
     var inside by remember { mutableStateOf(false) }
     LaunchedEffect(open, trapFocus, inside) {
@@ -73,7 +75,7 @@ fun <T : Any> SidePanel(
     }
     AnimatedVisibility(item != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
         Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA)).clickable(
                 remember {
                     MutableInteractionSource()
                 },

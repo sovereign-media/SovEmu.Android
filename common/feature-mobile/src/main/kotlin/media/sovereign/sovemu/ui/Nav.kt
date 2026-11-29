@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +90,7 @@ fun NavFrame(
     content: @Composable () -> Unit,
 ) {
     val wide = LocalForm.current.wide
+    val dimmer = remember { NavDimmer() }
     Box(
         modifier
             .fillMaxSize()
@@ -102,18 +105,24 @@ fun NavFrame(
             Modifier
                 .fillMaxSize()
                 .padding(start = if (wide) 64.dp else 0.dp, bottom = if (wide) 0.dp else 56.dp),
-        ) { content() }
-        if (wide) {
-            Brand(Modifier.statusBarsPadding().padding(16.dp).clickable(onClick = nav.home))
-            Dock(
-                section,
-                nav,
-                user,
-                systems,
-                Modifier.align(Alignment.CenterStart).padding(start = 10.dp),
-            )
+        ) { CompositionLocalProvider(LocalNavDimmer provides dimmer) { content() } }
+        val gutter = if (wide) {
+            Modifier.fillMaxHeight().width(64.dp)
         } else {
-            TabBar(section, nav, user, systems, Modifier.align(Alignment.BottomCenter))
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp)
+        }
+        NavGutterScrim(dimmer, gutter)
+        if (wide) {
+            NavScrim(dimmer, Modifier.statusBarsPadding().padding(16.dp)) {
+                Brand(Modifier.clickable(onClick = nav.home))
+            }
+            NavScrim(dimmer, Modifier.align(Alignment.CenterStart).padding(start = 10.dp)) {
+                Dock(section, nav, user, systems, Modifier)
+            }
+        } else {
+            NavScrim(dimmer, Modifier.align(Alignment.BottomCenter)) {
+                TabBar(section, nav, user, systems, Modifier)
+            }
         }
     }
 }
