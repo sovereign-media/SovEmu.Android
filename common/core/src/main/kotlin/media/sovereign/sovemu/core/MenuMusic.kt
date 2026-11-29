@@ -1,5 +1,7 @@
 package media.sovereign.sovemu.core
 
+import kotlin.random.Random
+
 // The menus' music as the server lists it (`menuMusic`): no client ships its own tracks. Each URL
 // is signed and expires (`SovEmu__Assets__UrlHours`, a day by default), so the list is read again
 // once it is an hour old, before the music starts again.
@@ -52,3 +54,43 @@ class MenuTracks(
         return same
     }
 }
+
+/**
+ * How many other tracks play, at least, before one plays again (with fewer tracks than that and
+ * one more, as many as there are).
+ */
+const val MENU_TRACKS_APART = 2
+
+/**
+ * [ids] in a shuffled order whose first tracks keep [MENU_TRACKS_APART] from the ones played last
+ * ([recent], oldest first): none plays again until that many others have. With [first] (a track
+ * already playing as a round begins), the order starts with it. Every track is in it once.
+ */
+fun spacedShuffle(
+    ids: List<String>,
+    recent: List<String>,
+    random: Random = Random,
+    first: String? = null,
+): List<String> {
+    val apart = minOf(MENU_TRACKS_APART, ids.size - 1)
+    val out = listOfNotNull(first?.takeIf { it in ids }).toMutableList()
+    val pool = ids.filter { it !in out }.shuffled(random).toMutableList()
+    while (pool.isNotEmpty()) {
+        // The pool is shuffled, so its first track that may play is a random one of those that may.
+        // What played last, then this order so far ([first] may be in both: once, as the latest).
+        val near = if (apart >
+            0
+        ) {
+            (recent.filter { it !in out } + out).takeLast(apart)
+        } else {
+            emptyList()
+        }
+        val i = pool.indexOfFirst { it !in near }
+        out += pool.removeAt(maxOf(i, 0))
+    }
+    return out
+}
+
+/** The tracks played last, oldest first, once [id] has started. */
+fun List<String>.played(id: String): List<String> =
+    (filter { it != id } + id).takeLast(MENU_TRACKS_APART)
