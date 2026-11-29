@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.InputDevice
 import androidx.core.content.ContextCompat
 import media.sovereign.sovemu.core.UsbInterfaceId
 import media.sovereign.sovemu.core.UsbPadKind
@@ -46,7 +47,11 @@ class UsbControllers(private val context: Context, private val sink: Sink) {
         override fun onReceive(context: Context, intent: Intent) {
             val device = intent.usbDevice() ?: return
             when (intent.action) {
-                UsbManager.ACTION_USB_DEVICE_ATTACHED -> consider(device)
+                // After a moment: the kernel's own driver, if it has one, makes it an input
+                // device first, and then it is the system's.
+                UsbManager.ACTION_USB_DEVICE_ATTACHED -> main.postDelayed({
+                    consider(device)
+                }, SETTLE_MS)
 
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> close(device)
 
@@ -94,11 +99,19 @@ class UsbControllers(private val context: Context, private val sink: Sink) {
     /** Whether [id] is one of these pads. */
     fun owns(id: Int): Boolean = id in open
 
-    /** A device that is a pad here: opened if it may be, else asked for. */
+    /**
+     * A device that is a pad here: opened if it may be, else asked for. Not one the system
+     * already reads (an input device of its IDs): a phone's kernel has the Xbox driver, a Fire
+     * TV's has Nintendo's, and their own is the better for it (their rumble, their lights).
+     */
     private fun consider(device: UsbDevice) {
         val usb = usb ?: return
         val kind = kindOf(device) ?: return
-        if (idOf(device) in open) return
+        if (idOf(device) in open || !started) return
+        if (systemReads(device)) {
+            Log.i(TAG, "USB controller ${device.productName}: the system reads it")
+            return
+        }
         if (!usb.hasPermission(device)) {
             val intent = Intent(PERMISSION).setPackage(context.packageName)
             val flags = if (Build.VERSION.SDK_INT >=
@@ -121,6 +134,15 @@ class UsbControllers(private val context: Context, private val sink: Sink) {
         Log.i(TAG, "USB controller $name (${kind.name}) opened as $id")
         sink.connected(id, name, kind)
         reader.start { state -> main.post { if (open[id] === reader) sink.changed(id, state) } }
+    }
+
+    private fun systemReads(device: UsbDevice): Boolean = InputDevice.getDeviceIds().any { id ->
+        val d = InputDevice.getDevice(id) ?: return@any false
+        !d.isVirtual && d.vendorId == device.vendorId && d.productId == device.productId &&
+            (
+                d.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
+                    d.supportsSource(InputDevice.SOURCE_JOYSTICK)
+                )
     }
 
     private fun close(device: UsbDevice) {
@@ -224,6 +246,7 @@ class UsbControllers(private val context: Context, private val sink: Sink) {
         const val READ_TIMEOUT_MS = 250
         const val WRITE_TIMEOUT_MS = 100
         const val START_GAP_MS = 30L
+        const val SETTLE_MS = 1500L
         const val ERROR_PAUSE_MS = 10L
 
         /** A device ID never one of Android's (which are not negative), nor the keyboard's. */

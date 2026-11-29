@@ -9,18 +9,29 @@ import media.sovereign.sovemu.core.UsbPadState
 
 /**
  * A USB pad's state ([UsbControllers]) as the key and motion events Android would have sent for
- * it, given to the activity as its own ([keys], [motion]): the game, the remap screen, the
- * screensaver and the menus then take a USB pad exactly as any other. Android's own fallbacks
- * are done here too, which it gives only to a real device's keys: A that nothing took is the
+ * it: the game, the remap screen, the screensaver and the menus then take a USB pad exactly as
+ * any other.
+ *
+ * Where they go depends on what is on screen. A game being played, or the remap screen waiting
+ * for an input ([direct]), gets them straight from here ([keys], [motion]): no detour, and every
+ * button as itself. Anything else is the app's own navigation, and a menu or dropdown open there
+ * is a window of its own, which a key given to the activity never reaches (it went to the screen
+ * behind, and the menu could be neither used nor closed). So its keys go through Android's input
+ * system ([inject]), which hands them to whichever of the app's windows has the focus, as a real
+ * pad's are, translated as Android translates a real pad's (Generic.kcm's fallbacks): A is the
  * D-pad's centre (a click), B is Back.
  */
 class UsbPadEvents(
     private val keys: (KeyEvent) -> Boolean,
     private val motion: (MotionEvent) -> Boolean,
+    private val direct: () -> Boolean,
+    private val inject: (KeyEvent) -> Unit,
 ) {
+    /** How a press went, so its release goes the same way, as the same key. */
+    private class Sent(val code: Int, val injected: Boolean)
+
     private class Pad(var state: UsbPadState, val downTime: Long) {
-        /** Keys whose press went to a fallback: their release goes there too. */
-        val fallen = HashMap<Int, Int>()
+        val sent = HashMap<Int, Sent>()
     }
 
     private val pads = HashMap<Int, Pad>()
@@ -48,22 +59,31 @@ class UsbPadEvents(
         val pad = pads[id] ?: return
         changed(id, UsbPadState())
         pads.remove(id)
-        pad.fallen.clear()
+        pad.sent.clear()
     }
 
     private fun key(id: Int, pad: Pad, input: String, down: Boolean, now: Long) {
         val code = KEYS[input] ?: return
-        val action = if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
         if (!down) {
-            pad.fallen.remove(code)?.let { fallback ->
-                keys(event(id, now, action, fallback))
-                return
-            }
+            val sent = pad.sent.remove(code) ?: return
+            val up = event(id, now, KeyEvent.ACTION_UP, sent.code)
+            if (sent.injected) inject(up) else keys(up)
+            return
         }
-        if (keys(event(id, now, action, code)) || !down) return
-        val fallback = FALLBACKS[code] ?: return
-        pad.fallen[code] = fallback
-        keys(event(id, now, action, fallback))
+        if (!direct()) {
+            val translated = FALLBACKS[code] ?: code
+            pad.sent[code] = Sent(translated, injected = true)
+            inject(event(id, now, KeyEvent.ACTION_DOWN, translated))
+            return
+        }
+        if (keys(event(id, now, KeyEvent.ACTION_DOWN, code))) {
+            pad.sent[code] = Sent(code, injected = false)
+            return
+        }
+        // Not taken (a key the game does not use, say): Android's fallback, if it has one.
+        val fallback = FALLBACKS[code]
+        pad.sent[code] = Sent(fallback ?: code, injected = false)
+        if (fallback != null) keys(event(id, now, KeyEvent.ACTION_DOWN, fallback))
     }
 
     private fun event(id: Int, now: Long, action: Int, code: Int) = KeyEvent(
