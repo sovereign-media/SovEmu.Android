@@ -42,6 +42,7 @@ import media.sovereign.sovemu.core.IceServer
 import media.sovereign.sovemu.core.KeyValue
 import media.sovereign.sovemu.core.LONG_WAIT_HEADER
 import media.sovereign.sovemu.core.LongWaitInterceptor
+import media.sovereign.sovemu.core.MenuTrack
 import media.sovereign.sovemu.core.OAuthException
 import media.sovereign.sovemu.core.PadLayout
 import media.sovereign.sovemu.core.SaveSlot
@@ -73,6 +74,7 @@ import media.sovereign.sovemu.core.graphql.DisplayFiltersQuery
 import media.sovereign.sovemu.core.graphql.GameDecorationQuery
 import media.sovereign.sovemu.core.graphql.HomeQuery
 import media.sovereign.sovemu.core.graphql.LoadStateMutation
+import media.sovereign.sovemu.core.graphql.MenuMusicQuery
 import media.sovereign.sovemu.core.graphql.NameDeviceMutation
 import media.sovereign.sovemu.core.graphql.PatchesQuery
 import media.sovereign.sovemu.core.graphql.ReportClientEventsMutation
@@ -433,6 +435,11 @@ class SovEmuApi(
      * none.
      */
     suspend fun background(): String? = query(BackgroundQuery()).background?.url
+
+    /** The menus' music: the server's tracks, each a signed URL made absolute. */
+    suspend fun menuMusic(): List<MenuTrack> = query(MenuMusicQuery()).menuMusic.mapNotNull { t ->
+        media(t.url)?.let { MenuTrack(t.id, it) }
+    }
     suspend fun home(): HomeFeed = query(HomeQuery()).let { d ->
         val h = d.home
         HomeFeed(
