@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +88,7 @@ fun NavFrame(
     paintsBackground: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val dimmer = remember { NavDimmer() }
     Box(
         modifier
             .fillMaxSize()
@@ -100,15 +103,14 @@ fun NavFrame(
             Modifier
                 .fillMaxSize()
                 .padding(start = 64.dp),
-        ) { content() }
-        Brand(Modifier.statusBarsPadding().padding(16.dp).clickable(onClick = nav.home))
-        Dock(
-            section,
-            nav,
-            user,
-            systems,
-            Modifier.align(Alignment.CenterStart).padding(start = 10.dp),
-        )
+        ) { CompositionLocalProvider(LocalNavDimmer provides dimmer) { content() } }
+        NavGutterScrim(dimmer, Modifier.fillMaxHeight().width(64.dp))
+        NavScrim(dimmer, Modifier.statusBarsPadding().padding(16.dp)) {
+            Brand(Modifier.clickable(onClick = nav.home))
+        }
+        NavScrim(dimmer, Modifier.align(Alignment.CenterStart).padding(start = 10.dp)) {
+            Dock(section, nav, user, systems, Modifier)
+        }
     }
 }
 
