@@ -47,8 +47,11 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -78,6 +81,13 @@ fun Brand(modifier: Modifier = Modifier, size: Int = 18) = Row(
         modifier = Modifier.height((size * 1.5f).dp),
         tint = Sov.Accent,
     )
-    Text("Sov", color = Color.White, fontSize = size.sp, fontWeight = FontWeight.Black)
-    Text("Emu", color = Sov.Accent, fontSize = size.sp, fontWeight = FontWeight.Black)
+    // One word: "Sov" in white, "Emu" in the accent, with no gap between them.
+    Text(
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = Color.White)) { append("Sov") }
+            withStyle(SpanStyle(color = Sov.Accent)) { append("Emu") }
+        },
+        fontSize = size.sp,
+        fontWeight = FontWeight.Black,
+    )
 }

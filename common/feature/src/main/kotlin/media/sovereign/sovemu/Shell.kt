@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -70,6 +72,7 @@ import media.sovereign.sovemu.ui.PlayerScreen
 import media.sovereign.sovemu.ui.PlayerViewModel
 import media.sovereign.sovemu.ui.QuitConfirm
 import media.sovereign.sovemu.ui.QuitOnRootBack
+import media.sovereign.sovemu.ui.SCREENSAVER_BAR_HEIGHT
 import media.sovereign.sovemu.ui.Screensaver
 import media.sovereign.sovemu.ui.SearchViewModel
 import media.sovereign.sovemu.ui.Section
@@ -314,16 +317,19 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
     val systems by systemsState
     val route = stack.last()
     val app = remember(shell) { AppRoutes(shell, nav, user, systemsState, ::push, ::pop, stats) }
-    SideEffect {
-        if (route is Route.Play) controller.analogSticks = route.system.needsGpu
-        // Music in the menus; a game, and the screensaver's videos, have their own sound.
-        showing(playing = route is Route.Play, music = musicOn && route !is Route.Play && !idle.on)
-    }
-
     // The screensaver, after idleMinutes without input: in the menus, or over a paused game
     // (never over one being played), and only while the app is in the foreground.
     val inGame = route is Route.Play
     val canIdle = (!inGame || gamePaused) && idle.foreground
+    val saverShown = idle.on && canIdle
+    // Music in the menus and over the screensaver (whose videos are silent), even over a paused
+    // game; never over a game being played, which has its own sound, nor once the screensaver
+    // has gone dark.
+    val musicPlays = musicOn && (!inGame || saverShown) && !(saverShown && idle.asleep)
+    SideEffect {
+        if (route is Route.Play) controller.analogSticks = route.system.needsGpu
+        showing(playing = inGame, music = musicPlays)
+    }
     // Asleep, the screen no longer stays on: the device's own sleep timer takes over.
     LaunchedEffect(idle.asleep) {
         keepScreenOn(!idle.asleep)
@@ -384,7 +390,7 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
                 )
             }
         }
-        if (idle.on && canIdle) {
+        if (saverShown) {
             if (idle.asleep) {
                 // Played long enough: dark and silent until a press (the device may sleep).
                 Box(Modifier.fillMaxSize().background(Color.Black))
@@ -396,10 +402,17 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
                 )
             }
         }
-        // The track that just started, named at the top left: only while the music plays.
+        // The track that just started, named at the bottom left (over the screensaver, above
+        // its game's bar): only while the music plays.
         nowPlaying?.let { now ->
-            if (musicOn && route !is Route.Play && !idle.on) {
-                key(now.key) { NowPlayingToast(now.track, Modifier.align(Alignment.TopStart)) }
+            if (musicPlays) {
+                key(now.key) {
+                    NowPlayingToast(
+                        now.track,
+                        Modifier.align(Alignment.BottomStart)
+                            .padding(bottom = if (saverShown) SCREENSAVER_BAR_HEIGHT else 0.dp),
+                    )
+                }
             }
         }
         if (confirmQuit) QuitConfirm(onStay = { confirmQuit = false }, onQuit = quit)

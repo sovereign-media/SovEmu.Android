@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -70,8 +71,8 @@ private const val SHOT_MS = 12_000L
 /** How far a screenshot creeps in while it is shown: still pictures move, as the videos do. */
 private const val SHOT_ZOOM = 1.06f
 
-/** The videos' own sound, under a TV's usual volume: background, not foreground. */
-private const val VIDEO_VOLUME = 0.35f
+/** The height of the panel along the bottom naming the game. */
+val SCREENSAVER_BAR_HEIGHT = 64.dp
 
 /**
  * The screensaver: random games' video snaps, one after another (a game with no video shows its
@@ -95,7 +96,12 @@ fun Screensaver(
             .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(api.client)))
             .build()
             .apply {
-                volume = VIDEO_VOLUME
+                // Silent, always: the menu music plays over the screensaver. The sound is not
+                // even decoded.
+                volume = 0f
+                trackSelectionParameters = trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                    .build()
                 playWhenReady = true
             }
     }
@@ -217,7 +223,7 @@ fun Screensaver(
 @Composable
 private fun InfoBar(game: Game?, system: SystemSummary?) {
     Row(
-        Modifier.fillMaxWidth().height(64.dp)
+        Modifier.fillMaxWidth().height(SCREENSAVER_BAR_HEIGHT)
             .background(Sov.Surface)
             .drawBehind {
                 drawLine(
