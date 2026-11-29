@@ -36,9 +36,13 @@ class UsbPadEvents(
 
     private val pads = HashMap<Int, Pad>()
 
-    /** Pad [id]'s new [state]: a key event for each input pressed or let go, a motion for the sticks. */
-    fun changed(id: Int, state: UsbPadState) {
-        val now = SystemClock.uptimeMillis()
+    /**
+     * Pad [id]'s new [state], read at [atMs]: a key event for each input pressed or let go, a
+     * motion for the sticks, each stamped with when its report was read (the controllers
+     * screen's latency check times a pad by them).
+     */
+    fun changed(id: Int, state: UsbPadState, atMs: Long = SystemClock.uptimeMillis()) {
+        val now = atMs
         val pad = pads.getOrPut(id) { Pad(UsbPadState(), now) }
         val before = pad.state
         pad.state = state

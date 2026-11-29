@@ -14,6 +14,7 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
 import androidx.core.content.ContextCompat
@@ -34,7 +35,9 @@ import media.sovereign.sovemu.core.UsbPads
 class UsbControllers(private val context: Context, private val sink: Sink) {
     interface Sink {
         fun connected(id: Int, name: String, kind: UsbPadKind)
-        fun changed(id: Int, state: UsbPadState)
+
+        /** [atMs]: when its report was read off USB, on the uptime clock (an event's time). */
+        fun changed(id: Int, state: UsbPadState, atMs: Long)
         fun disconnected(id: Int)
     }
 
@@ -133,7 +136,15 @@ class UsbControllers(private val context: Context, private val sink: Sink) {
         val name = device.productName?.takeIf { it.isNotBlank() } ?: kind.title
         Log.i(TAG, "USB controller $name (${kind.name}) opened as $id")
         sink.connected(id, name, kind)
-        reader.start { state -> main.post { if (open[id] === reader) sink.changed(id, state) } }
+        reader.start { state, at ->
+            main.post {
+                if (open[id] ===
+                    reader
+                ) {
+                    sink.changed(id, state, at)
+                }
+            }
+        }
     }
 
     private fun systemReads(device: UsbDevice): Boolean = InputDevice.getDeviceIds().any { id ->
@@ -164,14 +175,14 @@ class UsbControllers(private val context: Context, private val sink: Sink) {
         private var thread: Thread? = null
         private var sequence = 2
 
-        fun start(onState: (UsbPadState) -> Unit) {
+        fun start(onState: (UsbPadState, Long) -> Unit) {
             thread = Thread({ run(onState) }, "usb-pad").apply {
                 priority = Thread.MAX_PRIORITY
                 start()
             }
         }
 
-        private fun run(onState: (UsbPadState) -> Unit) {
+        private fun run(onState: (UsbPadState, Long) -> Unit) {
             for (packet in UsbPads.start(kind)) {
                 send(packet)
                 // A Switch Pro pad answers each step of its handshake before it takes the next.
@@ -181,6 +192,8 @@ class UsbControllers(private val context: Context, private val sink: Sink) {
             var state = UsbPadState()
             while (running) {
                 val n = connection.bulkTransfer(input, buffer, buffer.size, READ_TIMEOUT_MS)
+                // The report's own time, as Android stamps a real pad's events as they arrive.
+                val at = SystemClock.uptimeMillis()
                 if (n < 0) {
                     // A timeout, or a pad just pulled out (each read then fails at once, until
                     // its detaching closes this): not a spin either way.
@@ -194,7 +207,7 @@ class UsbControllers(private val context: Context, private val sink: Sink) {
                 val next = UsbPads.read(kind, buffer, n, state) ?: continue
                 if (next != state) {
                     state = next
-                    onState(next)
+                    onState(next, at)
                 }
             }
         }

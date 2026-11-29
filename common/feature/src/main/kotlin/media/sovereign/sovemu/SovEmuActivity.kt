@@ -174,7 +174,8 @@ abstract class SovEmuActivity : ComponentActivity() {
                 override fun connected(id: Int, name: String, kind: UsbPadKind) =
                     controller.connectUsb(id, name, kind)
 
-                override fun changed(id: Int, state: UsbPadState) = usbEvents.changed(id, state)
+                override fun changed(id: Int, state: UsbPadState, atMs: Long) =
+                    usbEvents.changed(id, state, atMs)
 
                 override fun disconnected(id: Int) {
                     usbEvents.gone(id)
