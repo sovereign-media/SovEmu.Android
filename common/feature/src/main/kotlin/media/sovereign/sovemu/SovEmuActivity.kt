@@ -135,7 +135,7 @@ abstract class SovEmuActivity : ComponentActivity() {
         lifecycleScope.launch { WebRtc.warm(applicationContext) }
         controller.start(this)
         presence = InputPresence(this, controller, tv)
-        music = MenuMusic(this, lifecycleScope)
+        music = MenuMusic(this, api, lifecycleScope)
         shell = Shell(
             settings, api, store, controller, presence, idle, lifecycleScope,
             onMusic = ::updateMusic,

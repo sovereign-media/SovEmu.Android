@@ -1,106 +1,111 @@
 package media.sovereign.sovemu
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
-import android.media.MediaPlayer
+import android.os.SystemClock
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.ShuffleOrder
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import media.sovereign.sovemu.core.MenuTracks
+import media.sovereign.sovemu.core.attempt
 
 /**
- * Background music for the menus: every MP3 bundled in `assets/music/`, shuffled, one after
- * another. Fades in when the menus want it and out when they don't (a game starting, the app
- * going to the background, the switch turned off), keeping its place in the track. It gives way
- * to other audio (audio focus) and is silent when no track is bundled. Main thread only.
+ * Background music for the menus: the server's tracks (`menuMusic`, signed `/media/music/…`
+ * URLs; the app ships none), shuffled, one after another, reshuffled after the last. Streamed
+ * through the API's HTTP client, so the server's proxy headers go with them. Fades in when the
+ * menus want it and out when they don't (a game starting, the app going to the background, the
+ * switch turned off), keeping its place in the track. It gives way to other audio (the player's
+ * audio focus: it pauses for a call, and ducks under a notification) and is silent with no tracks.
+ * The list is read again before the music starts once it is an hour old, so no signed URL is used
+ * past its expiry. Main thread only.
  */
-class MenuMusic(private val context: Context, private val scope: CoroutineScope) {
-    private val tracks: List<String> =
-        context.assets.list(FOLDER).orEmpty().filter {
-            it.endsWith(".mp3", ignoreCase = true)
-        }.map { "$FOLDER/$it" }
-    private var order: List<String> = tracks.shuffled()
-    private var next = 0
-    private var player: MediaPlayer? = null
-    private var wanted = false
-    private var volume = 0f
-    private var fade: Job? = null
-
-    private val audio = context.getSystemService(AudioManager::class.java)
-    private val attributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_GAME)
-        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+@OptIn(UnstableApi::class)
+class MenuMusic(context: Context, private val api: SovEmuApi, private val scope: CoroutineScope) {
+    private val list = MenuTracks(SystemClock::elapsedRealtime)
+    private val player: ExoPlayer = ExoPlayer.Builder(context)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(api.client)))
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_GAME)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(),
+            // Gives way to other audio: pauses for a call, ducks under a notification.
+            true,
+        )
         .build()
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-        .setAudioAttributes(attributes)
-        .setOnAudioFocusChangeListener { change ->
-            when (change) {
-                // Another app's audio (or a call): stop rather than talk over it.
-                AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> fadeTo(
-                    0f,
-                    pause = true,
-                )
-
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> fadeTo(DUCKED)
-
-                AudioManager.AUDIOFOCUS_GAIN -> if (wanted) resume()
-            }
+        .apply {
+            volume = 0f
+            shuffleModeEnabled = true
+            repeatMode = Player.REPEAT_MODE_ALL
+            addListener(Listener())
         }
-        .build()
+    private var wanted = false
+    private var fade: Job? = null
+    private var reading: Job? = null
+
+    /** Tracks that failed in a row: once every one has, the music waits for the list again. */
+    private var failures = 0
 
     /** Whether the menus want music now: fades in or out to match. */
     fun play(on: Boolean) {
         if (on == wanted) return
         wanted = on
-        if (on) {
-            if (tracks.isEmpty()) return
-            if (audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) resume()
-        } else {
-            fadeTo(0f, pause = true)
-            audio.abandonAudioFocusRequest(focus)
-        }
+        if (on) resume() else fadeTo(0f, pause = true)
     }
 
     /** Lets go of the player (the activity is going away). */
     fun release() {
         fade?.cancel()
-        player?.release()
-        player = null
-        audio.abandonAudioFocusRequest(focus)
+        reading?.cancel()
+        player.release()
     }
 
+    /** Plays, reading the server's list first when it is stale. */
     private fun resume() {
-        val p = player ?: start(order[next]) ?: return
-        if (!p.isPlaying) p.start()
-        fadeTo(VOLUME)
+        if (!list.stale()) return start()
+        if (reading?.isActive == true) return
+        reading = scope.launch {
+            // Signed out, or the server unreachable: no music, and the next resume asks again.
+            val fresh = attempt { api.menuMusic() }.getOrNull() ?: return@launch
+            val same = list.update(fresh)
+            failures = 0
+            if (same) {
+                // Only the URLs renewed: the same place in the same track, from its new URL.
+                val index = player.currentMediaItemIndex
+                val position = player.currentPosition
+                player.setMediaItems(items(), index, position)
+            } else {
+                player.setMediaItems(items())
+                player.setShuffleOrder(
+                    ShuffleOrder.DefaultShuffleOrder(fresh.size, Random.nextLong()),
+                )
+            }
+            player.prepare()
+            if (wanted) start()
+        }
     }
 
-    /**
-     * Opens [path] from the assets and plays it; at its end, the next track (reshuffled after the
-     * last).
-     */
-    private fun start(path: String): MediaPlayer? {
-        val p = runCatching {
-            MediaPlayer().apply {
-                setAudioAttributes(attributes)
-                context.assets.openFd(path).use {
-                    setDataSource(it.fileDescriptor, it.startOffset, it.length)
-                }
-                setVolume(volume, volume)
-                setOnCompletionListener { finished ->
-                    finished.release()
-                    player = null
-                    next = (next + 1) % order.size
-                    if (next == 0) order = tracks.shuffled()
-                    if (wanted) resume()
-                }
-                prepare()
-            }
-        }.getOrNull() ?: return null
-        player = p
-        return p
+    private fun items() = list.tracks.map {
+        MediaItem.Builder().setMediaId(it.id).setUri(it.url).build()
+    }
+
+    private fun start() {
+        if (player.mediaItemCount == 0) return
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
+        player.play()
+        fadeTo(VOLUME)
     }
 
     /**
@@ -110,23 +115,53 @@ class MenuMusic(private val context: Context, private val scope: CoroutineScope)
     private fun fadeTo(target: Float, pause: Boolean = false) {
         fade?.cancel()
         fade = scope.launch {
-            val from = volume
+            val from = player.volume
             val steps = 20
             for (i in 1..steps) {
-                volume = from + (target - from) * i / steps
-                player?.setVolume(volume, volume)
+                player.volume = from + (target - from) * i / steps
                 delay(FADE_MS / steps)
             }
-            if (pause && target == 0f) player?.takeIf { it.isPlaying }?.pause()
+            if (pause && target == 0f) player.pause()
+        }
+    }
+
+    private inner class Listener : Player.Listener {
+        override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            // Round to the first again: a new order for the next time through.
+            val first = player.currentTimeline.getFirstWindowIndex(true)
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                player.currentMediaItemIndex == first
+            ) {
+                player.setShuffleOrder(
+                    ShuffleOrder.DefaultShuffleOrder(player.mediaItemCount, Random.nextLong()),
+                )
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) failures = 0
+        }
+
+        /**
+         * A track that cannot play (removed from the server, its URL expired): the next one,
+         * until every track has failed in a row; then the list is read again at the next resume.
+         */
+        override fun onPlayerError(error: PlaybackException) {
+            failures++
+            if (failures < player.mediaItemCount) {
+                player.seekToNextMediaItem()
+                player.prepare()
+                if (wanted) player.play()
+            } else {
+                list.forget()
+                player.clearMediaItems()
+            }
         }
     }
 
     private companion object {
-        const val FOLDER = "music"
-
         /** Under the menus' sounds and a TV's usual volume: background, not foreground. */
         const val VOLUME = 0.5f
-        const val DUCKED = 0.15f
         const val FADE_MS = 600L
     }
 }
