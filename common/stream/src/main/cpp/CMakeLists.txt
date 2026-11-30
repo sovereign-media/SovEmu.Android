@@ -1,5 +1,6 @@
-# libvpx's VP9 decoder, for VP9 in 4:4:4 (profile 1, SovEmu#342): WebRTC's Android library turns
-# every decoded frame into 4:2:0 on its way to Java, so the app decodes this stream itself.
+# libvpx's VP9 decoder, for AppVp9Decoder (SovEmu#342): VP9 in 4:4:4 (profile 1), which WebRTC's
+# Android library would turn into 4:2:0 on its way to Java, and VP9 in 4:2:0 decoded on several
+# threads, which WebRTC's own software decoder does not choose.
 #
 # libvpx is a pinned release, checked, built by its own configure with the NDK's clang: the VP9
 # decoder only. ARM gets libvpx's NEON code; x86 and x86_64 (the emulator) its plain C, which
@@ -58,7 +59,7 @@ add_library(vpx STATIC IMPORTED)
 set_target_properties(vpx PROPERTIES IMPORTED_LOCATION ${BINARY_DIR}/libvpx.a)
 add_dependencies(vpx libvpx)
 
-add_library(sovemu_vp9 SHARED vp9_full_colour.c)
+add_library(sovemu_vp9 SHARED app_vp9.c)
 target_include_directories(sovemu_vp9 PRIVATE ${SOURCE_DIR} ${BINARY_DIR})
 target_link_libraries(sovemu_vp9 vpx log)
 target_link_options(sovemu_vp9 PRIVATE -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
