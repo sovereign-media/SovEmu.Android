@@ -1,4 +1,5 @@
-// VP9 decoded by libvpx for FullColourVp9Decoder (SovEmu#342). A 4:4:4 frame (profile 1) comes
+// VP9 decoded by libvpx for AppVp9Decoder (SovEmu#342), on up to four threads with libvpx's row
+// multithreading and multithreaded loop filter. A 4:4:4 frame (profile 1) comes
 // back as I420 at twice its size: luma doubled, each pixel a 2×2 block, and the full-resolution
 // chroma kept as it is, which is exactly 4:2:0's chroma at that size. So the rest of the app
 // (WebRTC's I420 path, the display filters) draws every pixel's own colour, as the server's 2×
@@ -21,7 +22,7 @@ typedef struct {
   vpx_image_t *image;  // the last frame decoded, valid until the next decode
 } decoder;
 
-JNIEXPORT jlong JNICALL Java_media_sovereign_sovemu_FullColourVp9Decoder_nativeOpen(
+JNIEXPORT jlong JNICALL Java_media_sovereign_sovemu_AppVp9Decoder_nativeOpen(
     JNIEnv *env, jclass cls, jint threads) {
   (void)env;
   (void)cls;
@@ -32,10 +33,16 @@ JNIEXPORT jlong JNICALL Java_media_sovereign_sovemu_FullColourVp9Decoder_nativeO
     free(d);
     return 0;
   }
+  if (threads > 1) {
+    // Rows decoded in parallel within each tile, and the loop filter across threads: a 640-wide
+    // frame has only two tile columns, so tiles alone would keep two cores busy at most.
+    vpx_codec_control(&d->codec, VP9D_SET_ROW_MT, 1);
+    vpx_codec_control(&d->codec, VP9D_SET_LOOP_FILTER_OPT, 1);
+  }
   return (jlong)(intptr_t)d;
 }
 
-JNIEXPORT void JNICALL Java_media_sovereign_sovemu_FullColourVp9Decoder_nativeClose(
+JNIEXPORT void JNICALL Java_media_sovereign_sovemu_AppVp9Decoder_nativeClose(
     JNIEnv *env, jclass cls, jlong handle) {
   (void)env;
   (void)cls;
@@ -52,7 +59,7 @@ static int doubled(const vpx_image_t *img) {
 
 // Decodes `size` bytes of `data` (a direct buffer). Returns the output frame as
 // (width << 20 | height << 4 | full_chroma), 0 if no frame came out, or -1 on an error.
-JNIEXPORT jlong JNICALL Java_media_sovereign_sovemu_FullColourVp9Decoder_nativeDecode(
+JNIEXPORT jlong JNICALL Java_media_sovereign_sovemu_AppVp9Decoder_nativeDecode(
     JNIEnv *env, jclass cls, jlong handle, jobject data, jint size) {
   (void)cls;
   decoder *d = (decoder *)(intptr_t)handle;
@@ -70,7 +77,7 @@ JNIEXPORT jlong JNICALL Java_media_sovereign_sovemu_FullColourVp9Decoder_nativeD
 }
 
 // Writes the last decoded frame into an I420 buffer of the size nativeDecode returned.
-JNIEXPORT jboolean JNICALL Java_media_sovereign_sovemu_FullColourVp9Decoder_nativeCopy(
+JNIEXPORT jboolean JNICALL Java_media_sovereign_sovemu_AppVp9Decoder_nativeCopy(
     JNIEnv *env, jclass cls, jlong handle, jobject y, jint y_stride, jobject u, jint u_stride,
     jobject v, jint v_stride) {
   (void)cls;

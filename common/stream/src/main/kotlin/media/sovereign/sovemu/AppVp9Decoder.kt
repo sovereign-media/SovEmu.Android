@@ -10,22 +10,27 @@ import org.webrtc.VideoDecoder
 import org.webrtc.VideoFrame
 
 /**
- * VP9 in 4:4:4 (profile 1, SovEmu#342), decoded by the app's own libvpx: WebRTC's Android library
- * would turn every decoded frame into 4:2:0 on its way to Java, losing the colour the server
- * sent. Each frame comes back as I420 at twice its size, luma doubled and the full-resolution
- * chroma kept, which is the picture the server's 2× pre-scale sends, from a stream a quarter
- * the size; WebRTC's renderer and the display filters take it as any other frame.
+ * VP9 decoded by the app's own libvpx (SovEmu#342), on up to [MAX_THREADS] threads with libvpx's
+ * row multithreading: WebRTC's own software decoder chose too few for a 3D game's frames on a
+ * Fire TV Stick, whose four slow cores then took 15-16 ms a frame at higher bitrates.
+ *
+ * [fullColour] is VP9 in 4:4:4 (profile 1), which WebRTC's Android library would turn into 4:2:0
+ * on its way to Java, losing the colour the server sent. Each such frame comes back as I420 at
+ * twice its size, luma doubled and the full-resolution chroma kept, which is the picture the
+ * server's 2× pre-scale sends, from a stream a quarter the size; WebRTC's renderer and the
+ * display filters take it as any other frame.
  */
-internal class FullColourVp9Decoder : VideoDecoder {
+internal class AppVp9Decoder(private val fullColour: Boolean) : VideoDecoder {
     private var handle = 0L
+    private var threads = 1
     private var callback: VideoDecoder.Callback? = null
 
     override fun initDecode(
         settings: VideoDecoder.Settings,
         callback: VideoDecoder.Callback,
     ): VideoCodecStatus {
-        // Two threads at most: frames are small, and the game's own work needs the rest.
-        handle = nativeOpen(settings.numberOfCores.coerceIn(1, 2))
+        threads = settings.numberOfCores.coerceIn(1, MAX_THREADS)
+        handle = nativeOpen(threads)
         if (handle == 0L) return VideoCodecStatus.ERROR
         this.callback = callback
         return VideoCodecStatus.OK
@@ -71,14 +76,18 @@ internal class FullColourVp9Decoder : VideoDecoder {
         return VideoCodecStatus.OK
     }
 
-    override fun getImplementationName(): String = NAME
+    override fun getImplementationName(): String =
+        if (fullColour) "libvpx 4:4:4 (app, $threads threads)" else "libvpx (app, $threads threads)"
 
     companion object {
-        /** What the stats panel and the capabilities name this decoder. */
-        const val NAME = "libvpx 4:4:4 (app)"
-        private const val TAG = "FullColourVp9"
+        /** The most threads a frame is decoded on: the Fire TV Stick's four cores. */
+        const val MAX_THREADS = 4
+        private const val TAG = "AppVp9"
 
-        /** Whether the app's libvpx loaded: without it, VP9 profile 1 is not offered. */
+        /**
+         * Whether the app's libvpx loaded: without it, VP9 profile 1 is not offered and VP9 is
+         * WebRTC's to decode.
+         */
         val available: Boolean by lazy {
             runCatching { System.loadLibrary("sovemu_vp9") }
                 .onFailure { Logging.w(TAG, "no libsovemu_vp9: VP9 in 4:4:4 not offered") }

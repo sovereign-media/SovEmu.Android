@@ -13,7 +13,7 @@ import android.os.Bundle
 import android.view.Surface
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
-import media.sovereign.sovemu.FullColourVp9Decoder
+import media.sovereign.sovemu.AppVp9Decoder
 import media.sovereign.sovemu.core.DecoderChoice
 import media.sovereign.sovemu.core.DecoderLatency
 import media.sovereign.sovemu.core.DecoderSetup
@@ -41,12 +41,12 @@ class LowLatencyVideoDecoderFactory(
 
     /**
      * The library's codecs, and VP9 in 4:4:4 (profile 1) when the app's libvpx loaded: the app
-     * decodes that itself ([FullColourVp9Decoder]), since WebRTC's would give its frames to Java
+     * decodes that itself ([AppVp9Decoder]), since WebRTC's would give its frames to Java
      * as 4:2:0.
      */
     override fun getSupportedCodecs(): Array<VideoCodecInfo> {
         val library = defaults.supportedCodecs
-        if (!FullColourVp9Decoder.available) return library
+        if (!AppVp9Decoder.available) return library
         return library + VideoCodecInfo("VP9", mapOf(PROFILE_ID to "1"), emptyList())
     }
 
@@ -63,6 +63,15 @@ class LowLatencyVideoDecoderFactory(
     }
 
     private fun describe(info: VideoCodecInfo): DecoderChoice? {
+        // The app's own libvpx, in software, returning each frame as it is decoded.
+        if (appVp9(info)) {
+            return DecoderChoice(
+                info.name,
+                hardware = false,
+                lowLatency = true,
+                name = "libvpx (app)",
+            )
+        }
         val hw = hardware.createDecoder(info)
         // WebRTC's own software decoder, made once for every question below.
         val native = software.createDecoder(info)
@@ -136,7 +145,8 @@ class LowLatencyVideoDecoderFactory(
     }
 
     override fun createDecoder(info: VideoCodecInfo): VideoDecoder? {
-        if (fullColour(info)) return watched(FullColourVp9Decoder())
+        // VP9 is the app's own to decode, on several threads, and in 4:4:4 when that is the profile.
+        if (appVp9(info)) return watched(AppVp9Decoder(fullColour = info.params[PROFILE_ID] == "1"))
         // WebRTC's own software decoder, made once: asked whether it is native, and used.
         val native = software.createDecoder(info)
         val chosen = hardware.createDecoder(info)
@@ -148,9 +158,9 @@ class LowLatencyVideoDecoderFactory(
         return if (hw != null && sw != null) VideoDecoderFallback(sw, hw) else hw ?: sw
     }
 
-    /** Whether [info] is VP9 in 4:4:4, which the app's own decoder takes. */
-    private fun fullColour(info: VideoCodecInfo): Boolean = info.name.equals("VP9", true) &&
-        info.params[PROFILE_ID] == "1" && FullColourVp9Decoder.available
+    /** Whether [info] is VP9 in 4:2:0 (profile 0) or 4:4:4 (profile 1), the app's own to decode. */
+    private fun appVp9(info: VideoCodecInfo): Boolean = info.name.equals("VP9", true) &&
+        (info.params[PROFILE_ID] ?: "0") in setOf("0", "1") && AppVp9Decoder.available
 
     /** Whether each hardware decoder (by name and mime type) has a low-latency mode; asked once. */
     private val lowLatencyModes = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
