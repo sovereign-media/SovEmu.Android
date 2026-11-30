@@ -222,6 +222,7 @@ private fun HomeContent(
                 heroIndex,
                 { heroIndex = it },
                 { heroHeight.intValue = it },
+                { scroll.value },
                 byId,
                 memory,
                 systems.isEmpty(),
@@ -358,6 +359,8 @@ private fun Hero(
     onIndex: (Int) -> Unit,
     /** The band's height in pixels, for the artwork drawn behind the page. */
     onHeight: (Int) -> Unit,
+    /** The page's scroll, in pixels: the copy fades as it goes up under the wordmark. */
+    scrolled: () -> Int,
     systems: Map<String, SystemSummary>,
     memory: FocusMemory,
     empty: Boolean,
@@ -424,8 +427,9 @@ private fun Hero(
         },
     ) {
         // The artwork is [HeroBackdrop], behind the page; the band is its copy and controls.
+        // Faded as the page scrolls, so it is gone before it slides under the wordmark.
         Column(
-            Modifier.align(Alignment.BottomStart).widthIn(max = 672.dp)
+            Modifier.align(Alignment.BottomStart).fadesWithScroll(scrolled).widthIn(max = 672.dp)
                 .padding(
                     start = if (form.wide) 48.dp else 24.dp,
                     end = 48.dp,

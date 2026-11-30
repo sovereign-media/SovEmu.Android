@@ -141,13 +141,7 @@ fun SortChip(sort: GameSort, onSort: (GameSort) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         Chip(sort.label, Lucide.ArrowDownAZ, { expanded = true })
-        DropdownMenu(
-            expanded,
-            { expanded = false },
-            shape = RoundedCornerShape(12.dp),
-            containerColor = Sov.Panel,
-            border = androidx.compose.foundation.BorderStroke(1.dp, Sov.Edge),
-        ) {
+        SovMenu(expanded, { expanded = false }) {
             for (s in GameSort.entries) {
                 DropdownMenuItem(
                     text = { Text(s.label, fontSize = 14.sp) },

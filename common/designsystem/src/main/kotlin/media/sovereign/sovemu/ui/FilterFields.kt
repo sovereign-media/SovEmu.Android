@@ -159,14 +159,7 @@ private fun Field(
 
 @Composable
 private fun Menu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable () -> Unit) =
-    DropdownMenu(
-        expanded,
-        onDismiss,
-        modifier = Modifier.heightIn(max = 420.dp),
-        shape = RoundedCornerShape(12.dp),
-        containerColor = Sov.Panel,
-        border = BorderStroke(1.dp, Sov.Edge),
-    ) { content() }
+    SovMenu(expanded, onDismiss, maxHeight = 420.dp) { content() }
 
 @Composable
 private fun <T> MenuItem(option: FilterOption<T>, on: Boolean, onClick: () -> Unit) =
