@@ -225,7 +225,7 @@ private fun HomeContent(
             val paused = details != null
             Hero(feed.featured, heroIndex, {
                 heroIndex = it
-            }, byId, memory, systems.isEmpty(), paused, onFocus = {
+            }, { scroll.value }, byId, memory, systems.isEmpty(), paused, onFocus = {
                 scope.launch {
                     // A frame first: the TV's own scroll, which puts a focused item 30% down the
                     // screen, runs as the focus lands, and this has to come after it.
@@ -369,6 +369,8 @@ private fun Hero(
     games: List<Game>,
     index: Int,
     onIndex: (Int) -> Unit,
+    /** The page's scroll, in pixels: the copy fades as it goes up under the wordmark. */
+    scrolled: () -> Int,
     systems: Map<String, SystemSummary>,
     memory: FocusMemory,
     empty: Boolean,
@@ -419,9 +421,11 @@ private fun Hero(
     val dock = LocalDockFocus.current
     // The artwork is [HeroBackdrop], behind the page; the band is its copy and its ticker.
     Box(box.onFocusChanged { focused = it.hasFocus }) {
-        // Outlined, so every line reads over any picture.
+        // Outlined, so every line reads over any picture; faded as the page scrolls, so it is
+        // gone before it slides under the wordmark.
         Column(
             Modifier.align(Alignment.TopStart)
+                .fadesWithScroll(scrolled)
                 .padding(start = 48.dp, top = 64.dp, end = 48.dp)
                 .widthIn(max = 800.dp),
         ) {

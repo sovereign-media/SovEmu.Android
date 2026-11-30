@@ -379,14 +379,12 @@ private fun Menu(
     heading: String,
     content: @Composable () -> Unit,
 ) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
+    SovMenu(
+        expanded,
+        onDismiss,
         offset = DpOffset(56.dp, (-44).dp),
-        shape = RoundedCornerShape(12.dp),
-        containerColor = Sov.Panel,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Sov.Edge),
-        modifier = Modifier.widthIn(min = 208.dp).heightIn(max = 480.dp),
+        minWidth = 208.dp,
+        maxHeight = 480.dp,
     ) {
         Text(
             heading.uppercase(),

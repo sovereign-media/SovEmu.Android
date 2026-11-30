@@ -472,14 +472,12 @@ private fun Menu(
     content: @Composable () -> Unit,
 ) {
     val wide = LocalForm.current.wide
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
+    SovMenu(
+        expanded,
+        onDismiss,
         offset = if (wide) DpOffset(56.dp, (-44).dp) else DpOffset(0.dp, 0.dp),
-        shape = RoundedCornerShape(12.dp),
-        containerColor = Sov.Panel,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Sov.Edge),
-        modifier = Modifier.widthIn(min = 208.dp).heightIn(max = 480.dp),
+        minWidth = 208.dp,
+        maxHeight = 480.dp,
     ) {
         Text(
             heading.uppercase(),
