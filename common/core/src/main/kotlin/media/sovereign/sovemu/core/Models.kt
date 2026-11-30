@@ -54,6 +54,13 @@ data class HomeFeed(
 /** One of this user's collections, with its games (most recently added first). */
 data class HomeCollection(val id: Int, val name: String, val games: List<Game>)
 
+/** The game [id] from any of Home's rows, or null if none shows it. */
+fun HomeFeed.game(id: Int): Game? = (
+    featured.asSequence() + recent + added + favourites + topRated +
+        collections.flatMap { it.games }
+    )
+    .firstOrNull { it.id == id }
+
 /**
  * A soft patch for a game (a translation, a fix, a hack; applied as it loads). [isDefault]: it
  * sits beside the game with its name, and applies unless the player chose otherwise.

@@ -48,7 +48,7 @@ object TvSurface : Surface {
             )
         }
         entry<Route.Home>({ it.key }) {
-            NavFrame(Section.Home, nav, user, systems) {
+            NavFrame(Section.Home, nav, user, systems, underNav = true) {
                 val home = hiltViewModel<HomeViewModel>()
                 val feed by home.feed.collectAsStateWithLifecycle()
                 val server by home.server.collectAsStateWithLifecycle()
@@ -64,6 +64,9 @@ object TvSurface : Surface {
                     server = server,
                     onRetry = home::retry,
                     onSignOut = nav.signOut,
+                    panel = home,
+                    onFavourite = home::setFavourite,
+                    onPatch = home::setPatch,
                 )
             }
         }

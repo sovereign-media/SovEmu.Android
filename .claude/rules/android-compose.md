@@ -87,6 +87,56 @@ menu's calls; the screen keeps only what needs its window, the stream and the vi
   in one on a Mi TV). [FG] (judgement)
 - Every focusable custom element shows its focus visibly through its `interactionSource`, not
   only by changing state in `onFocusChanged`. [FS][FOC]
+- **Android TV scrolls a focused item to 30% down its list** (the platform's
+  `BringIntoViewSpec`). A list that must keep showing its top uses `MinimalScroll`: every
+  `SidePanel` provides it (the pivot scrolled the game panel's title out of sight), and a drawer
+  or a menu's list that scrolls outside one wraps it in `ScrollsMinimally { }`. A screen that
+  must stay at its top when something there takes focus scrolls after a frame
+  (`withFrameNanos { }` then `animateScrollTo(0)`), or the platform's scroll lands after it.
+  (judgement)
+- **Never put a focus group under the dock** (a `verticalScroll` column, a `focusRestorer` row,
+  a `focusGroup`). Compose's 2D search never picks a group whose left edge is left of where the
+  search starts, so Right out of the dock skips it and everything in it: on Home that made the
+  whole page unreachable from the dock. Left off the first of something whose nearest neighbour
+  on the left is not the dock names it (`LocalDockFocus`). (judgement)
+
+## Screens in the navigation frame
+
+The frame is `NavFrame` (the TV's dock; a tablet's dock; a phone's tab bar). These are the
+choices made for it, on purpose; change them only on purpose.
+
+- **A screen's header sits on the wordmark's line**, after it and centred on it
+  (`Modifier.onBrandLine(LocalBrandLine.current)`), never a fixed top padding under it. With no
+  wordmark (a phone) it falls back to its own padding. A system page's header: the system's name
+  centred in the space between the wordmark and its controls, the game count beside the controls,
+  and no short-name chip (`SystemBadge`). Search's heading sits on the line too, its field under
+  it.
+- **A system is named by its name**, never its short-name chip, wherever a game is shown with
+  its system: the hero, the Continue playing panel, the screensaver, a card's caption ("Super
+  Nintendo · 2 hours ago"). The short name stays only as the stand-in on an art tile that has no
+  art.
+- **Only Home draws under the dock** (`NavFrame(underNav = true)`), and only its artwork: a
+  full-bleed backdrop behind the page (`HeroBackdrop`, on TV and tablet alike), moved by the
+  page's scroll (`offset { }`), while the page and everything focusable start after the dock
+  (`LocalNavInset`), per the focus rule above.
+- **Artwork fades into the page with `Modifier.fadeOut()`** (a mask), never a gradient to
+  `Sov.Surface`: the page shows the server's background, and a gradient to a flat colour leaves a
+  seam over it.
+- **Text over artwork is `OutlinedText`**, so it reads over any picture.
+- **The TV hero is Sovereign's TV hero** (Sovereign.Android's `HeroCarousel`): a 420 dp band
+  (`HERO_HEIGHT`, Sovereign's 630 of 1080) with its copy at the top: the title on one line, the
+  system's full name, the byline, the description in up to four lines. No buttons and no
+  short-name chip: its one control is the ticker at the bottom right, a cell per game (a cell even
+  for one game, or the band has nothing to focus). Moving along it changes game, A or OK opens
+  the game's details, and *Press OK for details* fades in over it while it has the focus. The
+  band holds still while it has the focus or a panel is open, never wraps round (moving on by
+  itself stops at the last game), sends Left off its first cell to the dock, and is entered on
+  the game showing (`onEnter`), never the nearest cell. A phone's or tablet's hero keeps its
+  buttons (*Details*), as Sovereign's phone hero does.
+- **Details open over Home; they never take the player away.** The hero's details, *Game
+  details* from a Continue playing card, and every game card in Home's rows open the game's
+  panel on Home (`GamePanelHost`, with `HomeViewModel` as its `GamePanelData`); Back closes it
+  onto what opened it. A system card opens its system's page.
 
 ## Sources
 

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
 package media.sovereign.sovemu.ui
 
 import androidx.compose.animation.AnimatedVisibility
@@ -6,10 +8,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +27,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -105,7 +110,13 @@ fun <T : Any> SidePanel(
                         onExit = { if (item != null && trapFocus) cancelFocusChange() }
                     }
                     .focusGroup(),
-            ) { content(shown) }
+            ) {
+                // A panel's list scrolls only as far as the focus needs: the TV's own rule puts
+                // the focused button 30% down, which scrolled the game's title out of sight.
+                CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll) {
+                    content(shown)
+                }
+            }
         }
     }
 }

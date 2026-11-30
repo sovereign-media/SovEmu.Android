@@ -149,7 +149,9 @@ fun SystemScreen(
         when (index) {
             Load.Loading -> Header(
                 system, null, null, sort, onSort, 0, {}, null,
-                Modifier.padding(32.dp).statusBarsPadding(),
+                LocalBrandLine.current?.let {
+                    Modifier.padding(horizontal = 32.dp).onBrandLine(it, leading = 32.dp)
+                } ?: Modifier.padding(32.dp).statusBarsPadding(),
             )
 
             is Load.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -190,6 +192,7 @@ private fun Games(
     val patches by panel.patches.collectAsStateWithLifecycle()
     val memory = rememberFocusMemory()
     val grid = rememberLazyGridState()
+    val brandLine = LocalBrandLine.current
     // Back from a game with the panel open: the panel takes the focus, not the card behind it.
     remember { if (openId != null) memory.pending = null }
 
@@ -297,7 +300,11 @@ private fun Games(
                     } else {
                         null
                     },
-                    Modifier.statusBarsPadding().padding(top = 40.dp, bottom = 8.dp),
+                    // Beside the wordmark where there is one, on its line.
+                    brandLine?.let {
+                        Modifier.onBrandLine(it, leading = 32.dp).padding(bottom = 8.dp)
+                    }
+                        ?: Modifier.statusBarsPadding().padding(top = 40.dp, bottom = 8.dp),
                     canJump = sort == GameSort.TITLE,
                 )
             }
@@ -448,7 +455,6 @@ private fun Header(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SystemBadge(system.short, system.colour(), large = true)
             Text(
                 system.name,
                 color = Color.White,
@@ -458,13 +464,6 @@ private fun Header(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            if (total != null) {
-                Text(
-                    if (shown == total) "$total games" else "$shown of $total",
-                    color = Sov.Slate400,
-                    fontSize = 14.sp,
-                )
-            }
             if (system.biosMissing) {
                 Row(
                     Modifier
@@ -487,18 +486,29 @@ private fun Header(
     }
     val chips = @Composable {
         if (total != null) {
-            ChipStrip {
-                SortChip(sort, onSort)
-                ChipDivider()
-                Chip(
-                    if (filterCount > 0) "Filters ($filterCount)" else "Filters",
-                    Lucide.SlidersHorizontal,
-                    onFilters,
-                    on = filterCount > 0,
+            // The count sits with the controls that change it.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    if (shown == total) "$total games" else "$shown of $total",
+                    color = Sov.Slate400,
+                    fontSize = 14.sp,
                 )
-                // Kept in place outside title order, dimmed, so the strip does not redraw
-                // without it: letters only mean something in title order.
-                if (onJump != null) Chip("Jump", Lucide.BookA, onJump, enabled = canJump)
+                ChipStrip {
+                    SortChip(sort, onSort)
+                    ChipDivider()
+                    Chip(
+                        if (filterCount > 0) "Filters ($filterCount)" else "Filters",
+                        Lucide.SlidersHorizontal,
+                        onFilters,
+                        on = filterCount > 0,
+                    )
+                    // Kept in place outside title order, dimmed, so the strip does not redraw
+                    // without it: letters only mean something in title order.
+                    if (onJump != null) Chip("Jump", Lucide.BookA, onJump, enabled = canJump)
+                }
             }
         }
     }
@@ -507,7 +517,8 @@ private fun Header(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(Modifier.weight(1f)) { title() }
+        // The name in the middle of the space between the wordmark and the controls.
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { title() }
         chips()
     }
 }

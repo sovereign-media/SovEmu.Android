@@ -8,7 +8,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,8 +48,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -59,8 +67,12 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -70,21 +82,23 @@ import kotlinx.coroutines.launch
 import media.sovereign.sovemu.Load
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.GameIndex
+import media.sovereign.sovemu.core.GamePatch
 import media.sovereign.sovemu.core.HomeFeed
 import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.assetCacheKey
 import media.sovereign.sovemu.core.badge
 import media.sovereign.sovemu.core.byline
 import media.sovereign.sovemu.core.formatAgo
+import media.sovereign.sovemu.core.game
 
 private const val ADVANCE_MS = 9000L
 
 /**
  * Home, as the web client's: a hero of featured games over rows of games to continue, systems
  * and recently added games. The D-pad moves between rows and along them; on the hero, left and
- * right change game and A plays. A "Continue playing" card opens a panel here (where the player
- * left off, Continue, Game details); any other game card opens the game's panel on its system's
- * page. X searches every system.
+ * right change game and A opens its details. A "Continue playing" card opens a panel here (where the player
+ * left off, Continue, Game details); any other game card opens the game's own panel, here over
+ * Home (a system card opens its page). X searches every system.
  */
 @Composable
 fun HomeScreen(
@@ -96,16 +110,27 @@ fun HomeScreen(
     server: String,
     onRetry: () -> Unit,
     onSignOut: () -> Unit,
+    panel: GamePanelData,
+    onFavourite: suspend (Game, Boolean) -> String?,
+    onPatch: suspend (Game, GamePatch?) -> String?,
     modifier: Modifier = Modifier,
 ) {
     when (feed) {
         Load.Loading -> Box(
-            modifier.fillMaxWidth().aspectRatio(16 / 6.3f).background(Sov.Panel.copy(alpha = 0.4f)),
+            modifier.fillMaxWidth().height(HERO_HEIGHT).background(Sov.Panel.copy(alpha = 0.4f)),
         )
 
-        is Load.Failed -> Unreachable(server, feed.message, onRetry, onSignOut, modifier)
+        is Load.Failed -> Unreachable(
+            server,
+            feed.message,
+            onRetry,
+            onSignOut,
+            modifier.padding(start = LocalNavInset.current),
+        )
 
-        is Load.Ready -> HomeContent(feed.value, systems, onPlay, onSystem, onSearch, modifier)
+        is Load.Ready -> HomeContent(
+            feed.value, systems, onPlay, onSystem, onSearch, panel, onFavourite, onPatch, modifier,
+        )
     }
 }
 
@@ -116,12 +141,17 @@ private fun HomeContent(
     onPlay: (Game, Start) -> Unit,
     onSystem: (SystemSummary, Int?) -> Unit,
     onSearch: () -> Unit,
+    panel: GamePanelData,
+    onFavourite: suspend (Game, Boolean) -> String?,
+    onPatch: suspend (Game, GamePatch?) -> String?,
     modifier: Modifier = Modifier,
 ) {
     val systems = remember(all) { all.filter { it.gameCount > 0 } }
     val byId = remember(all) { all.associateBy { it.id } }
     val memory = rememberFocusMemory()
     val scroll = rememberScrollState()
+    // The featured game showing: the band's copy and its artwork, drawn apart, both follow it.
+    var heroIndex by rememberSaveable { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     // The "Continue playing" game whose panel is open, kept across a game and Game details.
     var resumeId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -133,8 +163,26 @@ private fun HomeContent(
             }
         }
     }
-    // Back from a game with the panel open: the panel takes the focus, not the card behind it.
-    remember { if (resumeId != null) memory.pending = null }
+    // The game whose details panel is open over Home (the hero's Details, or Game details from
+    // Continue), and the card the focus goes back to when it closes.
+    var detailsId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var detailsFrom by rememberSaveable { mutableStateOf("hero:0") }
+    val details = remember(detailsId, feed) { detailsId?.let(feed::game) }
+    fun openDetails(game: Game, from: String) {
+        detailsFrom = from
+        detailsId = game.id
+    }
+    fun closeDetails() {
+        if (detailsId == null) return
+        detailsId = null
+        scope.launch {
+            withFrameNanos { }
+            memory.focus(detailsFrom)
+        }
+    }
+    BackHandler(enabled = details != null, onBack = ::closeDetails)
+    // Back from a game with a panel open: the panel takes the focus, not the card behind it.
+    remember { if (resumeId != null || detailsId != null) memory.pending = null }
     fun closeResume() {
         val id = resumeId ?: return
         resumeId = null
@@ -147,7 +195,7 @@ private fun HomeContent(
     Box(
         // X (the top face button) searches every system, as on the web.
         modifier.fillMaxSize().onPreviewKeyEvent { e ->
-            if (resume == null && e.type == KeyEventType.KeyDown &&
+            if (resume == null && details == null && e.type == KeyEventType.KeyDown &&
                 (e.key == Key.ButtonY || e.key == Key.Search)
             ) {
                 onSearch()
@@ -157,14 +205,39 @@ private fun HomeContent(
             }
         },
     ) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 112.dp)) {
-            Hero(feed.featured, byId, memory, systems.isEmpty(), onFocus = {
-                scope.launch { scroll.animateScrollTo(0) }
-            }, onPlay = {
-                onPlay(it, Start.Ask)
+        // The hero's artwork reaches under the dock, behind the page and moving with it. The page
+        // itself starts after the dock: a scrolling page is a focus group, and one that starts
+        // under the dock is never a candidate for Right out of it.
+        HeroBackdrop(
+            feed.featured,
+            heroIndex,
+            byId,
+            Modifier.offset {
+                IntOffset(0, -scroll.value)
+            },
+        )
+        Column(
+            Modifier.fillMaxSize()
+                .padding(start = LocalNavInset.current)
+                .verticalScroll(scroll)
+                .padding(bottom = 112.dp),
+        ) {
+            val paused = details != null
+            Hero(feed.featured, heroIndex, {
+                heroIndex = it
+            }, byId, memory, systems.isEmpty(), paused, onFocus = {
+                scope.launch {
+                    // A frame first: the TV's own scroll, which puts a focused item 30% down the
+                    // screen, runs as the focus lands, and this has to come after it.
+                    withFrameNanos { }
+                    scroll.animateScrollTo(0)
+                }
+            }, onDetails = { g, from ->
+                // The game's panel, here over Home: details never take the player away.
+                openDetails(g, from)
             })
             Column(
-                Modifier.offset(y = (-32).dp),
+                Modifier.padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(40.dp),
             ) {
                 if (feed.recent.isNotEmpty()) {
@@ -193,7 +266,7 @@ private fun HomeContent(
                                 memory = memory,
                                 key = "favourite:${g.id}",
                             ) {
-                                byId[g.system]?.let { onSystem(it, g.id) }
+                                openDetails(g, "favourite:${g.id}")
                             }
                         }
                     }
@@ -215,7 +288,7 @@ private fun HomeContent(
                                 memory = memory,
                                 key = "added:${g.id}",
                             ) {
-                                byId[g.system]?.let { onSystem(it, g.id) }
+                                openDetails(g, "added:${g.id}")
                             }
                         }
                     }
@@ -230,7 +303,7 @@ private fun HomeContent(
                                 memory = memory,
                                 key = "rated:${g.id}",
                             ) {
-                                byId[g.system]?.let { onSystem(it, g.id) }
+                                openDetails(g, "rated:${g.id}")
                             }
                         }
                     }
@@ -247,7 +320,7 @@ private fun HomeContent(
                                     memory = memory,
                                     key = "collection:${c.id}:${g.id}",
                                 ) {
-                                    byId[g.system]?.let { onSystem(it, g.id) }
+                                    openDetails(g, "collection:${c.id}:${g.id}")
                                 }
                             }
                         }
@@ -260,31 +333,60 @@ private fun HomeContent(
             resume?.let { byId[it.system] },
             onClose = ::closeResume,
             onPlay = { start -> resume?.let { onPlay(it, start) } },
-            // On to the game's own panel; Back from there comes back here, to this panel.
-            onDetails = { resume?.let { g -> byId[g.system]?.let { onSystem(it, g.id) } } },
+            // The game's own panel, here over Home; closing it comes back to its card.
+            onDetails = {
+                resume?.let { g ->
+                    resumeId = null
+                    openDetails(g, "recent:${g.id}")
+                }
+            },
+        )
+        GamePanelHost(
+            details,
+            details?.let { byId[it.system] },
+            panel,
+            onClose = ::closeDetails,
+            onPlay = onPlay,
+            onFavourite = onFavourite,
+            onPatch = onPatch,
         )
     }
 }
 
-/** The hero: featured games one at a time over their artwork, moving on by itself. */
+/** The hero band's height: the first row sits on screen under it (Sovereign's 630 of 1080). */
+private val HERO_HEIGHT = 420.dp
+
+/**
+ * The hero, after Sovereign's TV hero: featured games one at a time over their artwork, the
+ * copy at the top (title, system, byline, description) and no buttons. The band's one control
+ * is the ticker at its bottom right, a cell per game: moving along it changes game, A or OK
+ * opens the game's details, and the band holds still while it has the focus. The ends are ends:
+ * nothing wraps round, left off the first cell goes on to the dock, and moving on by itself
+ * stops at the last game.
+ */
 @Composable
 private fun Hero(
     games: List<Game>,
+    index: Int,
+    onIndex: (Int) -> Unit,
     systems: Map<String, SystemSummary>,
     memory: FocusMemory,
     empty: Boolean,
+    /** A panel is open over the hero: it stays on its game. */
+    paused: Boolean,
     onFocus: () -> Unit,
-    onPlay: (Game) -> Unit,
+    /** Opens [Game]'s details; the key is the ticker cell the focus goes back to. */
+    onDetails: (Game, String) -> Unit,
 ) {
     val n = games.size
-    var index by rememberSaveable { mutableIntStateOf(0) }
-    val go = { i: Int -> if (n > 0) index = (i + n) % n }
-    LaunchedEffect(index, n) {
-        if (n < 2) return@LaunchedEffect
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(index, n, paused, focused) {
+        // Held while the band has the focus, so what OK opens is what the player is looking at.
+        if (paused || focused || index >= n - 1) return@LaunchedEffect
         delay(ADVANCE_MS)
-        index = (index + 1) % n
+        onIndex(index + 1)
     }
-    val box = Modifier.fillMaxWidth().aspectRatio(16 / 6.3f)
+    val box = Modifier.fillMaxWidth().height(HERO_HEIGHT)
     if (n == 0) {
         Box(
             box.background(Brush.radialGradient(listOf(Color(0xFF1E2A4A), Sov.Surface))),
@@ -310,128 +412,173 @@ private fun Hero(
         }
         return
     }
-    val game = games[index.coerceIn(0, n - 1)]
+    val current = index.coerceIn(0, n - 1)
+    val game = games[current]
     val system = systems[game.system]
-    val short = system?.short ?: game.system.uppercase()
-    Box(
-        box.pointerInput(n) {
-            var dx = 0f
-            detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
-                if (kotlin.math.abs(dx) >
-                    40
-                ) {
-                    go(index + if (dx < 0) 1 else -1)
+    val cells = remember(n) { List(n) { FocusRequester() } }
+    val dock = LocalDockFocus.current
+    // The artwork is [HeroBackdrop], behind the page; the band is its copy and its ticker.
+    Box(box.onFocusChanged { focused = it.hasFocus }) {
+        // Outlined, so every line reads over any picture.
+        Column(
+            Modifier.align(Alignment.TopStart)
+                .padding(start = 48.dp, top = 64.dp, end = 48.dp)
+                .widthIn(max = 800.dp),
+        ) {
+            OutlinedText(
+                game.title,
+                Color.White,
+                style = TextStyle(fontWeight = FontWeight.Black, fontSize = 44.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                width = 4.dp,
+            )
+            system?.let {
+                OutlinedText(
+                    it.name,
+                    Color.White,
+                    Modifier.padding(top = 4.dp),
+                    style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val line = game.byline
+            if (line.isNotEmpty()) {
+                OutlinedText(
+                    line,
+                    Sov.Slate300,
+                    Modifier.padding(top = 8.dp),
+                    style = TextStyle(fontSize = 16.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            game.description?.let {
+                OutlinedText(
+                    it,
+                    Sov.Slate200,
+                    Modifier.padding(top = 12.dp),
+                    style = TextStyle(fontSize = 18.sp, lineHeight = 27.sp),
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        // The hint over the ticker, bottom right: the band's one control and what it does.
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = 48.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            OutlinedText(
+                "Press OK for details",
+                Color.White,
+                // Faded rather than removed, so the ticker does not move as the focus arrives.
+                Modifier.graphicsLayer { alpha = if (focused) 1f else 0f },
+                style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Medium),
+            )
+            // A cell even for one game: the band's only control, so the game is always reachable.
+            Row(
+                // The ticker is the band's focus group, not the band: the band reaches under the
+                // dock, and a group that starts left of the dock is never a candidate for Right
+                // out of it. Coming in lands on the game showing, not the nearest cell (which
+                // would change the game on the way in).
+                Modifier.focusProperties { onEnter = { cells[current].requestFocus() } }
+                    .focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                games.forEachIndexed { i, g ->
+                    key(g.id) {
+                        TickerCell(
+                            current = i == current,
+                            label = "Go to slide ${i + 1}",
+                            modifier = Modifier.focusRequester(cells[i])
+                                // Left off the first cell is the dock's, named: the nearest
+                                // thing on the left is a card under it, a row down.
+                                .focusProperties { if (i == 0 && dock != null) left = dock }
+                                .remembersFocus(memory, "hero:$i", initial = i == current),
+                            onFocused = {
+                                onIndex(i)
+                                // The hero is the top of the page: focusing it shows all of it.
+                                onFocus()
+                            },
+                            onOpen = { onDetails(g, "hero:$i") },
+                        )
+                    }
                 }
-            }) { _, d -> dx += d }
-        },
-    ) {
+            }
+        }
+    }
+}
+
+/**
+ * The hero's artwork for the game at [index]: under the dock, dimmed so the copy reads, and
+ * faded into the page at its foot, whatever the page's background is, rather than ending in an
+ * edge. Drawn behind the page, which moves it with its scroll.
+ */
+@Composable
+private fun HeroBackdrop(
+    games: List<Game>,
+    index: Int,
+    systems: Map<String, SystemSummary>,
+    modifier: Modifier = Modifier,
+) {
+    if (games.isEmpty()) return
+    val game = games[index.coerceIn(0, games.size - 1)]
+    Box(modifier.fillMaxWidth().height(HERO_HEIGHT).fadeOut(from = 0.6f)) {
         // Changing game cross-fades; only the outgoing and incoming slides are ever composed.
         Crossfade(game, animationSpec = tween(700), label = "hero") { g ->
             Slide(g, systems[g.system])
         }
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(HeroDim) }.background(HeroScrim))
+    }
+}
+
+/** The backdrop's dim: the page's colour over the whole picture. */
+private val HeroDim = Sov.Surface.copy(alpha = 0.45f)
+
+/** Under the copy: dark at the left edge, gone by the middle. */
+private val HeroScrim = Brush.horizontalGradient(
+    0f to Color.Black.copy(alpha = 0.8f),
+    0.55f to Color.Transparent,
+)
+
+/**
+ * One ticker cell, Sovereign's: a bar that is the focus mark itself (the accent while focused),
+ * white for the game showing, faint for the rest. Arriving on it shows its game; A or OK opens
+ * that game's details.
+ */
+@Composable
+private fun TickerCell(
+    current: Boolean,
+    label: String,
+    modifier: Modifier,
+    onFocused: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    // Read in the draw lambda: moving along the ticker repaints a bar, it recomposes nothing.
+    val focused = source.collectIsFocusedAsState()
+    val rest = if (current) Color.White else Color.White.copy(alpha = 0.3f)
+    Box(
+        modifier
+            .onFocusChanged { if (it.isFocused) onFocused() }
+            .semantics { contentDescription = label }
+            .clickable(source, null, onClick = onOpen)
+            .size(width = 28.dp, height = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(
-                    0f to Color.Black.copy(alpha = 0.85f),
-                    0.5f to Color.Black.copy(alpha = 0.35f),
-                    1f to Color.Transparent,
-                ),
-            ),
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.7f to Color.Black.copy(alpha = 0.3f),
-                    1f to Color.Black,
-                ),
-            ),
-        )
-        Box(
-            Modifier.align(
-                Alignment.BottomCenter,
-            ).fillMaxWidth().height(
-                96.dp,
-            ).background(Brush.verticalGradient(listOf(Color.Transparent, Sov.Surface))),
-        )
-
-        Column(
-            Modifier.align(Alignment.BottomStart).widthIn(max = 672.dp)
-                .padding(
-                    start = 48.dp,
-                    end = 48.dp,
-                    bottom = 64.dp,
-                ),
-        ) {
-            SystemBadge(short, system?.colour() ?: Sov.Accent)
-            Text(
-                game.title,
-                color = Color.White,
-                fontWeight = FontWeight.Black,
-                fontSize = 44.sp,
-                lineHeight = 48.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-            val line = game.byline
-            if (line.isNotEmpty()) {
-                Text(
-                    line,
-                    color = Sov.Slate300,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(top = 8.dp),
+            Modifier.size(width = 28.dp, height = 6.dp).drawBehind {
+                val r = size.minDimension / 2f
+                drawRoundRect(
+                    if (focused.value) Sov.Accent else rest,
+                    cornerRadius = CornerRadius(r, r),
                 )
-            }
-            game.description?.let {
-                Text(
-                    it,
-                    color = Sov.Slate300,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
-            Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SovButton(
-                    "Play",
-                    {
-                        onPlay(game)
-                    },
-                    variant = Variant.Light,
-                    icon = Lucide.Play,
-                    filledIcon = true,
-                    modifier = Modifier
-                        .remembersFocus(memory, "hero", initial = true)
-                        // The hero is the top of the page: focusing it shows all of it.
-                        .onFocusChanged { if (it.isFocused) onFocus() }
-                        .onPreviewKeyEvent {
-                            if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            when (it.key) {
-                                Key.DirectionLeft -> {
-                                    go(index - 1)
-                                    true
-                                }
-
-                                Key.DirectionRight -> {
-                                    go(index + 1)
-                                    true
-                                }
-
-                                else -> false
-                            }
-                        },
-                )
-            }
-        }
-
-        if (n > 1) {
-            Row(Modifier.align(Alignment.BottomEnd).padding(24.dp)) {
-                games.forEachIndexed { i, _ -> Dot(i == index) { go(i) } }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -466,23 +613,6 @@ private fun Slide(game: Game, system: SystemSummary?) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun Dot(current: Boolean, onClick: () -> Unit) {
-    val width by animateDpAsState(if (current) 20.dp else 8.dp, label = "dot")
-    Box(
-        Modifier.height(24.dp).clickable(onClick = onClick).padding(horizontal = 3.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.width(
-                width,
-            ).height(
-                8.dp,
-            ).clip(CircleShape).background(Color.White.copy(alpha = if (current) 1f else 0.4f)),
-        )
     }
 }
 
@@ -585,7 +715,8 @@ internal fun GameCard(
                 }
             }
             Text(
-                withRelease(game.release, short + ago, first = false),
+                // The system by its name; the short name is only the art tile's stand-in.
+                withRelease(game.release, (system?.name ?: short) + ago, first = false),
                 color = Sov.Slate400,
                 fontSize = 12.sp,
                 maxLines = 1,

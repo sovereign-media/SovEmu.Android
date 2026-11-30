@@ -7,6 +7,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,13 +38,31 @@ import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.attempt
 import media.sovereign.sovemu.sort
 
-/** Home, as Sovereign.Android's `HomeViewModel`: the feed and the systems, from [Store]. */
+/**
+ * Home, as Sovereign.Android's `HomeViewModel`: the feed and the systems, from [Store], and the
+ * game panel the hero's *Details* opens over it ([GamePanelData]).
+ */
 @HiltViewModel
-class HomeViewModel @Inject constructor(private val store: Store, settings: Settings) :
-    ViewModel() {
+class HomeViewModel @Inject constructor(
+    private val store: Store,
+    settings: Settings,
+    api: SovEmuApi,
+) : ViewModel(),
+    GamePanelData {
     val feed: StateFlow<Load<HomeFeed>> = store.home
     val systems: StateFlow<Load<List<SystemSummary>>> = store.systems
     val server: StateFlow<String> = settings.server
+
+    private val panel = GamePanelLoader(api, store, viewModelScope)
+    override val patches get() = panel.patches
+    override val saves get() = panel.saves
+    override fun show(gameId: Int?, patch: String?) = panel.show(gameId, patch)
+    override fun collections(gameId: Int) = panel.collections(gameId)
+
+    suspend fun setFavourite(game: Game, favourite: Boolean): String? =
+        store.setFavourite(game, favourite)
+
+    suspend fun setPatch(game: Game, patch: GamePatch?): String? = store.setPatch(game, patch)
 
     /** Asks for everything again (Home's *Try again*). */
     fun retry() = store.refresh()
@@ -93,6 +112,28 @@ class SystemViewModel @AssistedInject constructor(
 
     suspend fun setPatch(game: Game, patch: GamePatch?): String? = store.setPatch(game, patch)
 
+    private val panel = GamePanelLoader(api, store, viewModelScope)
+    override val patches get() = panel.patches
+    override val saves get() = panel.saves
+    override fun show(gameId: Int?, patch: String?) = panel.show(gameId, patch)
+    override fun collections(gameId: Int) = panel.collections(gameId)
+
+    @AssistedFactory
+    interface Factory {
+        fun create(systemId: String): SystemViewModel
+    }
+}
+
+/**
+ * The open panel's patches and saves for a ViewModel, asked for after a pause so moving quickly
+ * through games does not ask for each.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+private class GamePanelLoader(
+    private val api: SovEmuApi,
+    private val store: Store,
+    private val scope: CoroutineScope,
+) : GamePanelData {
     private val panel = MutableStateFlow<Pair<Int, String?>?>(null)
 
     override val patches: StateFlow<List<GamePatch>> = panel.map { it?.first }
@@ -104,7 +145,7 @@ class SystemViewModel @AssistedInject constructor(
                 emit(attempt { api.patches(id) }.getOrDefault(emptyList()))
             }
         }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     override val saves: StateFlow<List<SaveSlot>> = panel
         .transformLatest { open ->
@@ -114,19 +155,14 @@ class SystemViewModel @AssistedInject constructor(
                 emit(attempt { api.states(open.first) }.getOrDefault(emptyList()))
             }
         }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     override fun show(gameId: Int?, patch: String?) {
         panel.value = gameId?.let { it to patch }
     }
 
     override fun collections(gameId: Int) =
-        CollectionsModel(api, gameId, viewModelScope, store::collectionsChanged)
-
-    @AssistedFactory
-    interface Factory {
-        fun create(systemId: String): SystemViewModel
-    }
+        CollectionsModel(api, gameId, scope, store::collectionsChanged)
 
     private companion object {
         /** How long a panel stays on a game before its patches and saves are asked for. */
