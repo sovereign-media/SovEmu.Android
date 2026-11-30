@@ -176,9 +176,9 @@ object Protocol {
     data class Fallback(val encoder: String = "", val reason: String = "")
 
     data class PipelineVideo(
-        /** `h264` or `vp8`. */
+        /** `vp8` (the only codec since SovEmu#336; the field stays for the next). */
         val codec: String = "",
-        /** `vaapi`, `nvenc`, `x264` or `libvpx`. */
+        /** `libvpx`. */
         val encoder: String = "",
         val hardware: Boolean = false,
         val fallbacks: List<Fallback> = emptyList(),
