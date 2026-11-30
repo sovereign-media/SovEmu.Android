@@ -1,0 +1,108 @@
+package media.sovereign.sovemu
+
+import android.os.SystemClock
+import java.nio.ByteBuffer
+import org.webrtc.EncodedImage
+import org.webrtc.JavaI420Buffer
+import org.webrtc.Logging
+import org.webrtc.VideoCodecStatus
+import org.webrtc.VideoDecoder
+import org.webrtc.VideoFrame
+
+/**
+ * VP9 in 4:4:4 (profile 1, SovEmu#342), decoded by the app's own libvpx: WebRTC's Android library
+ * would turn every decoded frame into 4:2:0 on its way to Java, losing the colour the server
+ * sent. Each frame comes back as I420 at twice its size, luma doubled and the full-resolution
+ * chroma kept, which is the picture the server's 2× pre-scale sends, from a stream a quarter
+ * the size; WebRTC's renderer and the display filters take it as any other frame.
+ */
+internal class FullColourVp9Decoder : VideoDecoder {
+    private var handle = 0L
+    private var callback: VideoDecoder.Callback? = null
+
+    override fun initDecode(
+        settings: VideoDecoder.Settings,
+        callback: VideoDecoder.Callback,
+    ): VideoCodecStatus {
+        // Two threads at most: frames are small, and the game's own work needs the rest.
+        handle = nativeOpen(settings.numberOfCores.coerceIn(1, 2))
+        if (handle == 0L) return VideoCodecStatus.ERROR
+        this.callback = callback
+        return VideoCodecStatus.OK
+    }
+
+    override fun release(): VideoCodecStatus {
+        if (handle != 0L) nativeClose(handle)
+        handle = 0L
+        callback = null
+        return VideoCodecStatus.OK
+    }
+
+    override fun decode(frame: EncodedImage, info: VideoDecoder.DecodeInfo?): VideoCodecStatus {
+        val callback = callback ?: return VideoCodecStatus.UNINITIALIZED
+        val data = frame.buffer
+        val started = SystemClock.elapsedRealtime()
+        val out = nativeDecode(handle, data, data.remaining())
+        if (out < 0) {
+            Logging.w(TAG, "a VP9 frame did not decode")
+            return VideoCodecStatus.ERROR
+        }
+        if (out == 0L) return VideoCodecStatus.OK
+        val width = (out ushr 20).toInt()
+        val height = ((out ushr 4) and 0xffff).toInt()
+        val buffer = JavaI420Buffer.allocate(width, height)
+        val copied = nativeCopy(
+            handle,
+            buffer.dataY,
+            buffer.strideY,
+            buffer.dataU,
+            buffer.strideU,
+            buffer.dataV,
+            buffer.strideV,
+        )
+        if (!copied) {
+            buffer.release()
+            return VideoCodecStatus.ERROR
+        }
+        val decoded = VideoFrame(buffer, frame.rotation, frame.captureTimeNs)
+        val took = (SystemClock.elapsedRealtime() - started).toInt()
+        callback.onDecodedFrame(decoded, took, null)
+        decoded.release()
+        return VideoCodecStatus.OK
+    }
+
+    override fun getImplementationName(): String = NAME
+
+    companion object {
+        /** What the stats panel and the capabilities name this decoder. */
+        const val NAME = "libvpx 4:4:4 (app)"
+        private const val TAG = "FullColourVp9"
+
+        /** Whether the app's libvpx loaded: without it, VP9 profile 1 is not offered. */
+        val available: Boolean by lazy {
+            runCatching { System.loadLibrary("sovemu_vp9") }
+                .onFailure { Logging.w(TAG, "no libsovemu_vp9: VP9 in 4:4:4 not offered") }
+                .isSuccess
+        }
+
+        @JvmStatic
+        private external fun nativeOpen(threads: Int): Long
+
+        @JvmStatic
+        private external fun nativeClose(handle: Long)
+
+        @JvmStatic
+        private external fun nativeDecode(handle: Long, data: ByteBuffer, size: Int): Long
+
+        @JvmStatic
+        private external fun nativeCopy(
+            handle: Long,
+            y: ByteBuffer,
+            yStride: Int,
+            u: ByteBuffer,
+            uStride: Int,
+            v: ByteBuffer,
+            vStride: Int,
+        ): Boolean
+    }
+}

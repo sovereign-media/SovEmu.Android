@@ -11,6 +11,15 @@ android {
         // WebRTC is called from native code (JNI) by name: kept in every app that shrinks.
         consumerProguardFiles("consumer-rules.pro")
     }
+    // libvpx's VP9 decoder, for VP9 in 4:4:4 (FullColourVp9Decoder): a pinned release, built
+    // by src/main/cpp/CMakeLists.txt for each ABI the app packages.
+    ndkVersion = "29.0.14206865"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
+    }
 }
 
 // The display filters' reference shader is SovEmu's docs/display-filters.glsl, copied as it is
