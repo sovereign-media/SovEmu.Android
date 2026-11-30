@@ -176,7 +176,7 @@ object Protocol {
     data class Fallback(val encoder: String = "", val reason: String = "")
 
     data class PipelineVideo(
-        /** `vp8` (the only codec since SovEmu#336; the field stays for the next). */
+        /** `vp8` or `vp9`. */
         val codec: String = "",
         /** `libvpx`. */
         val encoder: String = "",

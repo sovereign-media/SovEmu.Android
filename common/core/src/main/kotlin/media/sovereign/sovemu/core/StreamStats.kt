@@ -360,6 +360,7 @@ fun pipelineRows(
 private fun codecName(codec: String) = when (codec) {
     "h264" -> "H.264"
     "vp8" -> "VP8"
+    "vp9" -> "VP9"
     "opus" -> "Opus"
     else -> codec
 }
