@@ -217,8 +217,8 @@ fun Screensaver(
 }
 
 /**
- * The game on screen, as one line of chrome along the bottom: box art, system, title, release
- * date and players.
+ * The game on screen, as one line of chrome along the bottom: box art, title, the system by its
+ * name (no short-name chip), release date and players.
  */
 @Composable
 private fun InfoBar(game: Game?, system: SystemSummary?) {
@@ -251,7 +251,6 @@ private fun InfoBar(game: Game?, system: SystemSummary?) {
                     scale = ContentScale.Fit,
                 )
             }
-            SystemBadge(system?.short ?: game.system.uppercase(), system?.colour() ?: Sov.Accent)
             Text(
                 game.title,
                 color = Color.White,

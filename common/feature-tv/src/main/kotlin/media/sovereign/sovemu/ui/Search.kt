@@ -95,8 +95,14 @@ fun SearchScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                // The heading on the wordmark's line where there is one; the field under it.
+                val brandLine = LocalBrandLine.current
                 androidx.compose.foundation.layout.Column(
-                    Modifier.statusBarsPadding().padding(top = 40.dp, bottom = 8.dp),
+                    if (brandLine != null) {
+                        Modifier.padding(bottom = 8.dp)
+                    } else {
+                        Modifier.statusBarsPadding().padding(top = 40.dp, bottom = 8.dp)
+                    },
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text(
@@ -104,6 +110,8 @@ fun SearchScreen(
                         color = Color.White,
                         fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
+                        modifier = brandLine?.let { Modifier.onBrandLine(it, leading = 32.dp) }
+                            ?: Modifier,
                     )
                     Box(Modifier.widthIn(max = 640.dp)) {
                         TvTextField(

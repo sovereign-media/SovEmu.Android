@@ -145,19 +145,21 @@ fun DisplayFiltersSettings(
             val focusOn = shown.firstOrNull { it.id == last } ?: shown.first()
             // A long list scrolls, as the focus moves down it.
             Box(Modifier.heightIn(max = 440.dp)) {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    for (s in shown) {
-                        MenuItem(
-                            s.name,
-                            null,
-                            if (s == focusOn) Modifier.focusRequester(first) else Modifier,
-                            detail = (filters[s.id] ?: DisplayFilter.DEFAULT).label,
-                        ) {
-                            last = s.id
-                            open = s.id
+                ScrollsMinimally {
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        for (s in shown) {
+                            MenuItem(
+                                s.name,
+                                null,
+                                if (s == focusOn) Modifier.focusRequester(first) else Modifier,
+                                detail = (filters[s.id] ?: DisplayFilter.DEFAULT).label,
+                            ) {
+                                last = s.id
+                                open = s.id
+                            }
                         }
                     }
                 }

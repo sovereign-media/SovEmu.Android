@@ -69,98 +69,100 @@ fun CheatsPage(
     val addButton = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
-    Column(
-        modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        val list = cheats
-        when {
-            list == null -> Text(
-                "Loading cheats…",
-                color = Sov.Slate400,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(12.dp),
-            )
+    ScrollsMinimally {
+        Column(
+            modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            val list = cheats
+            when {
+                list == null -> Text(
+                    "Loading cheats…",
+                    color = Sov.Slate400,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(12.dp),
+                )
 
-            list.isEmpty() -> Text(
-                "No cheats for this game yet. Add one below.",
-                color = Sov.Slate400,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(12.dp),
-            )
-        }
-        list?.forEachIndexed { i, cheat ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                CheatRow(
-                    cheat,
-                    Modifier.weight(1f).then(
-                        if (i ==
-                            0
-                        ) {
-                            first
-                        } else {
-                            Modifier
-                        },
-                    ),
-                ) { onToggle(cheat) }
-                IconAction(Lucide.X, "Delete") { onDelete(cheat) }
+                list.isEmpty() -> Text(
+                    "No cheats for this game yet. Add one below.",
+                    color = Sov.Slate400,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(12.dp),
+                )
             }
-        }
-        Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(1.dp).background(Sov.Edge))
-        Eyebrow("Add a cheat", Modifier.padding(horizontal = 8.dp))
-        fun add() {
-            val c = code.trim()
-            if (c.isEmpty()) {
-                // Nothing typed yet: start typing the code.
-                typing = "code"
-            } else {
-                // Both are read now: the request runs after the fields below are cleared.
-                onAdd(c, name)
-                code = ""
-                name = ""
-                // Done typing: the keyboard goes, and the focus waits on Add for the next one.
-                typing = null
-                keyboard?.hide()
-                // After the field hands its focus back (a frame), Add takes it.
-                scope.launch {
-                    withFrameNanos { }
-                    withFrameNanos { }
-                    runCatching { addButton.requestFocus() }
+            list?.forEachIndexed { i, cheat ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    CheatRow(
+                        cheat,
+                        Modifier.weight(1f).then(
+                            if (i ==
+                                0
+                            ) {
+                                first
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    ) { onToggle(cheat) }
+                    IconAction(Lucide.X, "Delete") { onDelete(cheat) }
                 }
             }
-        }
-        // The keyboard's action key goes from the code to the name, then adds the cheat.
-        TextInputField(
-            "Code (Game Genie, Action Replay, raw)", code, { code = it }, mono = true,
-            typing = typing == "code", onTyping = { typing = if (it) "code" else null },
-            modifier = Modifier.focusRequester(codeField),
-            action = ImeAction.Next, onAction = { typing = "name" },
-        )
-        TextInputField(
-            "Name (optional)",
-            name,
-            { name = it },
-            typing = typing == "name",
-            onTyping = { typing = if (it) "name" else null },
-            action = ImeAction.Done,
-            onAction = ::add,
-        )
-        SovButton(
-            "Add cheat",
-            ::add,
-            // With no cheats yet the page starts here, not in a field (which would open the
-            // keyboard at once).
-            Modifier.fillMaxWidth().padding(
-                top = 4.dp,
-            ).focusRequester(addButton).then(if (list.isNullOrEmpty()) first else Modifier),
-            icon = Lucide.Check,
-            large = false,
-        )
-        message?.let {
-            Text(it, color = Sov.Red300, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
+            Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(1.dp).background(Sov.Edge))
+            Eyebrow("Add a cheat", Modifier.padding(horizontal = 8.dp))
+            fun add() {
+                val c = code.trim()
+                if (c.isEmpty()) {
+                    // Nothing typed yet: start typing the code.
+                    typing = "code"
+                } else {
+                    // Both are read now: the request runs after the fields below are cleared.
+                    onAdd(c, name)
+                    code = ""
+                    name = ""
+                    // Done typing: the keyboard goes, and the focus waits on Add for the next one.
+                    typing = null
+                    keyboard?.hide()
+                    // After the field hands its focus back (a frame), Add takes it.
+                    scope.launch {
+                        withFrameNanos { }
+                        withFrameNanos { }
+                        runCatching { addButton.requestFocus() }
+                    }
+                }
+            }
+            // The keyboard's action key goes from the code to the name, then adds the cheat.
+            TextInputField(
+                "Code (Game Genie, Action Replay, raw)", code, { code = it }, mono = true,
+                typing = typing == "code", onTyping = { typing = if (it) "code" else null },
+                modifier = Modifier.focusRequester(codeField),
+                action = ImeAction.Next, onAction = { typing = "name" },
+            )
+            TextInputField(
+                "Name (optional)",
+                name,
+                { name = it },
+                typing = typing == "name",
+                onTyping = { typing = if (it) "name" else null },
+                action = ImeAction.Done,
+                onAction = ::add,
+            )
+            SovButton(
+                "Add cheat",
+                ::add,
+                // With no cheats yet the page starts here, not in a field (which would open the
+                // keyboard at once).
+                Modifier.fillMaxWidth().padding(
+                    top = 4.dp,
+                ).focusRequester(addButton).then(if (list.isNullOrEmpty()) first else Modifier),
+                icon = Lucide.Check,
+                large = false,
+            )
+            message?.let {
+                Text(it, color = Sov.Red300, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
+            }
         }
     }
 }

@@ -657,83 +657,85 @@ fun FilterDrawer(
                     .height(1.dp)
                     .background(Color.White.copy(alpha = 0.1f)),
             )
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                search()
-                // The first choice takes the focus: a TV's D-pad passes over the search box
-                // until A, and a phone's keyboard waits for a tap.
-                val head = Modifier.focusRequester(first)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ChoiceField(
-                        "Played",
-                        PLAYED_OPTIONS,
-                        filters.played,
-                        { onFilters(filters.copy(played = it)) },
-                        head.weight(1f),
-                    )
-                    ChoiceField(
-                        "Favourites",
-                        FAVOURITE_OPTIONS,
-                        filters.favourites,
-                        { onFilters(filters.copy(favourites = it)) },
-                        Modifier.weight(1f),
-                    )
-                }
-                if (index.knowsPlayers || index.knowsRatings) {
+            ScrollsMinimally {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    search()
+                    // The first choice takes the focus: a TV's D-pad passes over the search box
+                    // until A, and a phone's keyboard waits for a tap.
+                    val head = Modifier.focusRequester(first)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (index.knowsPlayers) {
-                            ChoiceField(
-                                "Players",
-                                PLAYER_OPTIONS,
-                                filters.minPlayers,
-                                { onFilters(filters.copy(minPlayers = it)) },
-                                Modifier.weight(1f),
-                            )
-                        }
-                        if (index.knowsRatings) {
-                            ChoiceField(
-                                "Rating",
-                                STAR_OPTIONS,
-                                filters.minStars,
-                                { onFilters(filters.copy(minStars = it)) },
-                                Modifier.weight(1f),
-                            )
+                        ChoiceField(
+                            "Played",
+                            PLAYED_OPTIONS,
+                            filters.played,
+                            { onFilters(filters.copy(played = it)) },
+                            head.weight(1f),
+                        )
+                        ChoiceField(
+                            "Favourites",
+                            FAVOURITE_OPTIONS,
+                            filters.favourites,
+                            { onFilters(filters.copy(favourites = it)) },
+                            Modifier.weight(1f),
+                        )
+                    }
+                    if (index.knowsPlayers || index.knowsRatings) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (index.knowsPlayers) {
+                                ChoiceField(
+                                    "Players",
+                                    PLAYER_OPTIONS,
+                                    filters.minPlayers,
+                                    { onFilters(filters.copy(minPlayers = it)) },
+                                    Modifier.weight(1f),
+                                )
+                            }
+                            if (index.knowsRatings) {
+                                ChoiceField(
+                                    "Rating",
+                                    STAR_OPTIONS,
+                                    filters.minStars,
+                                    { onFilters(filters.copy(minStars = it)) },
+                                    Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
-                }
-                if (index.esrbCounts.isNotEmpty()) {
-                    MultiSelectField(
-                        "Age rating (ESRB)",
-                        index.esrbCounts.mapNotNull { (r, count) ->
-                            esrbInfo(r)?.let {
-                                FilterOption(r, "${it.name} (${it.code})", count)
-                            }
-                        },
-                        filters.esrb,
-                        { onFilters(filters.copy(esrb = it)) },
-                    )
-                }
-                for ((list, values) in lists) {
-                    if (values.isEmpty()) continue
-                    MultiSelectField(
-                        list.label,
-                        values.map { (v, count) -> FilterOption(v, v, count) },
-                        list.selected(filters),
-                        { onFilters(list.with(filters, it)) },
-                    )
-                }
-                if (
-                    !index.knowsPlayers && !index.knowsRatings &&
-                    lists.values.all { it.isEmpty() }
-                ) {
-                    Text(
-                        "Rating, player, genre and series filters appear once game " +
-                            "information has been fetched for these games.",
-                        color = Sov.Slate500,
-                        fontSize = 14.sp,
-                    )
+                    if (index.esrbCounts.isNotEmpty()) {
+                        MultiSelectField(
+                            "Age rating (ESRB)",
+                            index.esrbCounts.mapNotNull { (r, count) ->
+                                esrbInfo(r)?.let {
+                                    FilterOption(r, "${it.name} (${it.code})", count)
+                                }
+                            },
+                            filters.esrb,
+                            { onFilters(filters.copy(esrb = it)) },
+                        )
+                    }
+                    for ((list, values) in lists) {
+                        if (values.isEmpty()) continue
+                        MultiSelectField(
+                            list.label,
+                            values.map { (v, count) -> FilterOption(v, v, count) },
+                            list.selected(filters),
+                            { onFilters(list.with(filters, it)) },
+                        )
+                    }
+                    if (
+                        !index.knowsPlayers && !index.knowsRatings &&
+                        lists.values.all { it.isEmpty() }
+                    ) {
+                        Text(
+                            "Rating, player, genre and series filters appear once game " +
+                                "information has been fetched for these games.",
+                            color = Sov.Slate500,
+                            fontSize = 14.sp,
+                        )
+                    }
                 }
             }
             if (n > 0) {

@@ -4,6 +4,9 @@ package media.sovereign.sovemu.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 
 /**
  * Scrolls only as far as it takes to show what took the focus, and not at all when it is in
@@ -26,3 +29,8 @@ val MinimalScroll: BringIntoViewSpec = object : BringIntoViewSpec {
         }
     }
 }
+
+/** [content]'s scrolling lists scroll only as far as the focus needs ([MinimalScroll]). */
+@Composable
+fun ScrollsMinimally(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalBringIntoViewSpec provides MinimalScroll, content = content)

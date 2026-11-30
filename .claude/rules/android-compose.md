@@ -88,8 +88,9 @@ menu's calls; the screen keeps only what needs its window, the stream and the vi
 - Every focusable custom element shows its focus visibly through its `interactionSource`, not
   only by changing state in `onFocusChanged`. [FS][FOC]
 - **Android TV scrolls a focused item to 30% down its list** (the platform's
-  `BringIntoViewSpec`). A list that must keep showing its top uses `MinimalScroll` (every
-  `SidePanel` provides it: the pivot scrolled the game panel's title out of sight). A screen that
+  `BringIntoViewSpec`). A list that must keep showing its top uses `MinimalScroll`: every
+  `SidePanel` provides it (the pivot scrolled the game panel's title out of sight), and a drawer
+  or a menu's list that scrolls outside one wraps it in `ScrollsMinimally { }`. A screen that
   must stay at its top when something there takes focus scrolls after a frame
   (`withFrameNanos { }` then `animateScrollTo(0)`), or the platform's scroll lands after it.
   (judgement)
@@ -108,10 +109,16 @@ choices made for it, on purpose; change them only on purpose.
   (`Modifier.onBrandLine(LocalBrandLine.current)`), never a fixed top padding under it. With no
   wordmark (a phone) it falls back to its own padding. A system page's header: the system's name
   centred in the space between the wordmark and its controls, the game count beside the controls,
-  and no short-name chip (`SystemBadge`).
+  and no short-name chip (`SystemBadge`). Search's heading sits on the line too, its field under
+  it.
+- **A system is named by its name**, never its short-name chip, wherever a game is shown with
+  its system: the hero, the Continue playing panel, the screensaver, a card's caption ("Super
+  Nintendo · 2 hours ago"). The short name stays only as the stand-in on an art tile that has no
+  art.
 - **Only Home draws under the dock** (`NavFrame(underNav = true)`), and only its artwork: a
-  full-bleed backdrop behind the page, moved by the page's scroll (`offset { }`), while the page
-  and everything focusable start after the dock (`LocalNavInset`), per the focus rule above.
+  full-bleed backdrop behind the page (`HeroBackdrop`, on TV and tablet alike), moved by the
+  page's scroll (`offset { }`), while the page and everything focusable start after the dock
+  (`LocalNavInset`), per the focus rule above.
 - **Artwork fades into the page with `Modifier.fadeOut()`** (a mask), never a gradient to
   `Sov.Surface`: the page shows the server's background, and a gradient to a flat colour leaves a
   seam over it.
@@ -126,9 +133,10 @@ choices made for it, on purpose; change them only on purpose.
   itself stops at the last game), sends Left off its first cell to the dock, and is entered on
   the game showing (`onEnter`), never the nearest cell. A phone's or tablet's hero keeps its
   buttons (*Details*), as Sovereign's phone hero does.
-- **Details open over Home; they never take the player away.** The hero's details and *Game
-  details* from a Continue playing card open the game's panel on Home (`GamePanelHost`, with
-  `HomeViewModel` as its `GamePanelData`); Back closes it onto what opened it.
+- **Details open over Home; they never take the player away.** The hero's details, *Game
+  details* from a Continue playing card, and every game card in Home's rows open the game's
+  panel on Home (`GamePanelHost`, with `HomeViewModel` as its `GamePanelData`); Back closes it
+  onto what opened it. A system card opens its system's page.
 
 ## Sources
 

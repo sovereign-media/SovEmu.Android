@@ -97,8 +97,8 @@ private const val ADVANCE_MS = 9000L
  * Home, as the web client's: a hero of featured games over rows of games to continue, systems
  * and recently added games. The D-pad moves between rows and along them; on the hero, left and
  * right change game and A opens its details. A "Continue playing" card opens a panel here (where the player
- * left off, Continue, Game details); any other game card opens the game's panel on its system's
- * page. X searches every system.
+ * left off, Continue, Game details); any other game card opens the game's own panel, here over
+ * Home (a system card opens its page). X searches every system.
  */
 @Composable
 fun HomeScreen(
@@ -266,7 +266,7 @@ private fun HomeContent(
                                 memory = memory,
                                 key = "favourite:${g.id}",
                             ) {
-                                byId[g.system]?.let { onSystem(it, g.id) }
+                                openDetails(g, "favourite:${g.id}")
                             }
                         }
                     }
@@ -288,7 +288,7 @@ private fun HomeContent(
                                 memory = memory,
                                 key = "added:${g.id}",
                             ) {
-                                byId[g.system]?.let { onSystem(it, g.id) }
+                                openDetails(g, "added:${g.id}")
                             }
                         }
                     }
@@ -303,7 +303,7 @@ private fun HomeContent(
                                 memory = memory,
                                 key = "rated:${g.id}",
                             ) {
-                                byId[g.system]?.let { onSystem(it, g.id) }
+                                openDetails(g, "rated:${g.id}")
                             }
                         }
                     }
@@ -320,7 +320,7 @@ private fun HomeContent(
                                     memory = memory,
                                     key = "collection:${c.id}:${g.id}",
                                 ) {
-                                    byId[g.system]?.let { onSystem(it, g.id) }
+                                    openDetails(g, "collection:${c.id}:${g.id}")
                                 }
                             }
                         }
@@ -715,7 +715,8 @@ internal fun GameCard(
                 }
             }
             Text(
-                withRelease(game.release, short + ago, first = false),
+                // The system by its name; the short name is only the art tile's stand-in.
+                withRelease(game.release, (system?.name ?: short) + ago, first = false),
                 color = Sov.Slate400,
                 fontSize = 12.sp,
                 maxLines = 1,

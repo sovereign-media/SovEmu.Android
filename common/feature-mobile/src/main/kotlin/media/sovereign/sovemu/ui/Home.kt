@@ -58,10 +58,14 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -86,8 +90,8 @@ private const val ADVANCE_MS = 9000L
  * Home, as the web client's: a hero of featured games over rows of games to continue, systems
  * and recently added games. The D-pad moves between rows and along them; on the hero, left and
  * right change game and A opens its details. A "Continue playing" card opens a panel here (where the player
- * left off, Continue, Game details); any other game card opens the game's panel on its system's
- * page. X searches every system.
+ * left off, Continue, Game details); any other game card opens the game's own panel, here over
+ * Home (a system card opens its page). X searches every system.
  */
 @Composable
 fun HomeScreen(
@@ -139,6 +143,10 @@ private fun HomeContent(
     val byId = remember(all) { all.associateBy { it.id } }
     val memory = rememberFocusMemory()
     val scroll = rememberScrollState()
+    // The featured game showing, and the band's height: its copy and its artwork, drawn apart,
+    // both follow them (the height is read only when the artwork is laid out).
+    var heroIndex by rememberSaveable { mutableIntStateOf(0) }
+    val heroHeight = remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     // The "Continue playing" game whose panel is open, kept across a game and Game details.
     var resumeId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -192,14 +200,39 @@ private fun HomeContent(
             }
         },
     ) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 112.dp)) {
+        // The hero's artwork reaches under the dock, behind the page and moving with it. The page
+        // itself starts after the dock: a scrolling page is a focus group, and one that starts
+        // under the dock is never a candidate for Right out of it (a keyboard or a remote).
+        HeroBackdrop(
+            feed.featured,
+            heroIndex,
+            byId,
+            height = { heroHeight.intValue },
+            modifier = Modifier.offset { IntOffset(0, -scroll.value) },
+        )
+        Column(
+            Modifier.fillMaxSize()
+                .padding(start = LocalNavInset.current)
+                .verticalScroll(scroll)
+                .padding(bottom = 112.dp),
+        ) {
             val paused = details != null
-            Hero(feed.featured, byId, memory, systems.isEmpty(), paused, onFocus = {
-                scope.launch { scroll.animateScrollTo(0) }
-            }, onDetails = { g ->
-                // The game's panel, here over Home: details never take the player away.
-                openDetails(g, "hero")
-            }, onBrowse = { g -> byId[g.system]?.let { onSystem(it, null) } })
+            Hero(
+                feed.featured,
+                heroIndex,
+                { heroIndex = it },
+                { heroHeight.intValue = it },
+                byId,
+                memory,
+                systems.isEmpty(),
+                paused,
+                onFocus = {
+                    scope.launch { scroll.animateScrollTo(0) }
+                }, onDetails = { g ->
+                    // The game's panel, here over Home: details never take the player away.
+                    openDetails(g, "hero")
+                }, onBrowse = { g -> byId[g.system]?.let { onSystem(it, null) } },
+            )
             Column(
                 Modifier.offset(y = (-32).dp),
                 verticalArrangement = Arrangement.spacedBy(40.dp),
@@ -230,7 +263,7 @@ private fun HomeContent(
                                 memory = memory,
                                 key = "favourite:${g.id}",
                             ) {
-                                byId[g.system]?.let { onSystem(it, g.id) }
+                                openDetails(g, "favourite:${g.id}")
                             }
                         }
                     }
@@ -252,7 +285,7 @@ private fun HomeContent(
                                 memory = memory,
                                 key = "added:${g.id}",
                             ) {
-                                byId[g.system]?.let { onSystem(it, g.id) }
+                                openDetails(g, "added:${g.id}")
                             }
                         }
                     }
@@ -267,7 +300,7 @@ private fun HomeContent(
                                 memory = memory,
                                 key = "rated:${g.id}",
                             ) {
-                                byId[g.system]?.let { onSystem(it, g.id) }
+                                openDetails(g, "rated:${g.id}")
                             }
                         }
                     }
@@ -284,7 +317,7 @@ private fun HomeContent(
                                     memory = memory,
                                     key = "collection:${c.id}:${g.id}",
                                 ) {
-                                    byId[g.system]?.let { onSystem(it, g.id) }
+                                    openDetails(g, "collection:${c.id}:${g.id}")
                                 }
                             }
                         }
@@ -321,6 +354,10 @@ private fun HomeContent(
 @Composable
 private fun Hero(
     games: List<Game>,
+    index: Int,
+    onIndex: (Int) -> Unit,
+    /** The band's height in pixels, for the artwork drawn behind the page. */
+    onHeight: (Int) -> Unit,
     systems: Map<String, SystemSummary>,
     memory: FocusMemory,
     empty: Boolean,
@@ -332,22 +369,20 @@ private fun Hero(
 ) {
     val form = LocalForm.current
     val n = games.size
-    var index by rememberSaveable { mutableIntStateOf(0) }
     // The ends are ends: nothing wraps round, and moving on by itself stops at the last game.
-    val go = { i: Int -> if (n > 0) index = i.coerceIn(0, n - 1) }
+    val go = { i: Int -> if (n > 0) onIndex(i.coerceIn(0, n - 1)) }
     LaunchedEffect(index, n, paused) {
         if (paused || index >= n - 1) return@LaunchedEffect
         delay(ADVANCE_MS)
-        index += 1
+        onIndex(index + 1)
     }
-    val inset = LocalNavInset.current
     val box = if (form.wide) {
         Modifier.fillMaxWidth().aspectRatio(
             16 / 6.3f,
         )
     } else {
         Modifier.fillMaxWidth().aspectRatio(1f)
-    }
+    }.onSizeChanged { onHeight(it.height) }
     if (n == 0) {
         Box(
             box.background(Brush.radialGradient(listOf(Color(0xFF1E2A4A), Sov.Surface))),
@@ -388,28 +423,11 @@ private fun Hero(
             }) { _, d -> dx += d }
         },
     ) {
-        // The backdrop reaches under the dock and fades into the page at its foot, whatever
-        // the page's background is, rather than ending in an edge.
-        Box(Modifier.matchParentSize().fadeOut()) {
-            // Changing game cross-fades; only the outgoing and incoming slides are ever composed.
-            Crossfade(game, animationSpec = tween(700), label = "hero") { g ->
-                Slide(g, systems[g.system])
-            }
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.horizontalGradient(
-                        0f to Color.Black.copy(alpha = 0.85f),
-                        0.5f to Color.Black.copy(alpha = 0.35f),
-                        1f to Color.Transparent,
-                    ),
-                ),
-            )
-        }
-
+        // The artwork is [HeroBackdrop], behind the page; the band is its copy and controls.
         Column(
             Modifier.align(Alignment.BottomStart).widthIn(max = 672.dp)
                 .padding(
-                    start = (if (form.wide) 48.dp else 24.dp) + inset,
+                    start = if (form.wide) 48.dp else 24.dp,
                     end = 48.dp,
                     // High enough that the rows below never crowd it.
                     bottom = if (form.wide) 112.dp else 80.dp,
@@ -503,7 +521,7 @@ private fun Hero(
             if (form.wide && index > 0) {
                 Arrow(
                     Lucide.ChevronLeft,
-                    Modifier.align(Alignment.CenterStart).padding(start = 12.dp + inset),
+                    Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
                 ) {
                     go(index - 1)
                 }
@@ -520,6 +538,46 @@ private fun Hero(
                 games.forEachIndexed { i, _ -> Dot(i == index) { go(i) } }
             }
         }
+    }
+}
+
+/**
+ * The hero's artwork for the game at [index], [height] pixels tall (the band's): under the dock,
+ * and faded into the page at its foot, whatever the page's background is, rather than ending in
+ * an edge. Drawn behind the page, which moves it with its scroll.
+ */
+@Composable
+private fun HeroBackdrop(
+    games: List<Game>,
+    index: Int,
+    systems: Map<String, SystemSummary>,
+    height: () -> Int,
+    modifier: Modifier = Modifier,
+) {
+    if (games.isEmpty()) return
+    val game = games[index.coerceIn(0, games.size - 1)]
+    Box(
+        modifier
+            .layout { measurable, constraints ->
+                val h = height()
+                val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, h))
+                layout(constraints.maxWidth, h) { placeable.place(0, 0) }
+            }
+            .fadeOut(),
+    ) {
+        // Changing game cross-fades; only the outgoing and incoming slides are ever composed.
+        Crossfade(game, animationSpec = tween(700), label = "hero") { g ->
+            Slide(g, systems[g.system])
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(
+                    0f to Color.Black.copy(alpha = 0.85f),
+                    0.5f to Color.Black.copy(alpha = 0.35f),
+                    1f to Color.Transparent,
+                ),
+            ),
+        )
     }
 }
 
@@ -600,17 +658,10 @@ private fun HomeRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
-    val inset = LocalNavInset.current
     Column {
-        SectionTitle(
-            title,
-            icon,
-            Modifier.padding(start = 32.dp + inset, end = 32.dp).padding(bottom = 4.dp),
-        )
-        // After the dock, not under it: a row that starts left of the dock is never a candidate
-        // for Right out of it.
+        SectionTitle(title, icon, Modifier.padding(horizontal = 32.dp).padding(bottom = 4.dp))
         LazyRow(
-            Modifier.padding(start = inset).fillMaxWidth().focusRestorer(),
+            Modifier.fillMaxWidth().focusRestorer(),
             contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             content = content,
@@ -698,7 +749,8 @@ internal fun GameCard(
                 }
             }
             Text(
-                withRelease(game.release, short + ago, first = false),
+                // The system by its name; the short name is only the art tile's stand-in.
+                withRelease(game.release, (system?.name ?: short) + ago, first = false),
                 color = Sov.Slate400,
                 fontSize = 12.sp,
                 maxLines = 1,

@@ -56,17 +56,24 @@ fun ContinuePanel(
             ).padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            val short = system?.short ?: g.system.uppercase()
             Column {
-                SystemBadge(short, system?.colour() ?: Sov.Accent)
                 Text(
                     g.title,
                     color = Color.White,
                     fontSize = 24.sp,
                     lineHeight = 28.sp,
                     fontWeight = FontWeight.Black,
-                    modifier = Modifier.padding(top = 10.dp),
                 )
+                // The system by its name, under the title (no short-name chip).
+                system?.let {
+                    Text(
+                        it.name,
+                        color = Sov.Slate300,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 g.release?.let {
                     Text(
                         it,

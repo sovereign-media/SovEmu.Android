@@ -132,65 +132,73 @@ fun CollectionsDrawer(
                     horizontal = 20.dp,
                 ).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.1f)),
             )
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                Text(game.title, color = Sov.Slate300, fontSize = 14.sp)
-                val list = choices
-                when {
-                    list == null && error == null -> Text(
-                        "Loading…",
-                        color = Sov.Slate500,
-                        fontSize = 14.sp,
-                    )
+            ScrollsMinimally {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    Text(game.title, color = Sov.Slate300, fontSize = 14.sp)
+                    val list = choices
+                    when {
+                        list == null && error == null -> Text(
+                            "Loading…",
+                            color = Sov.Slate500,
+                            fontSize = 14.sp,
+                        )
 
-                    list.isNullOrEmpty() -> Text(
-                        "No collections yet: name one below to start it with this game.",
-                        color = Sov.Slate500,
-                        fontSize = 14.sp,
-                    )
+                        list.isNullOrEmpty() -> Text(
+                            "No collections yet: name one below to start it with this game.",
+                            color = Sov.Slate500,
+                            fontSize = 14.sp,
+                        )
 
-                    else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        list.forEachIndexed { i, c ->
-                            Toggle(
-                                c.member,
-                                { toggle(c) },
-                                if (i ==
-                                    0
+                        else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            list.forEachIndexed { i, c ->
+                                Toggle(
+                                    c.member,
+                                    { toggle(c) },
+                                    if (i ==
+                                        0
+                                    ) {
+                                        Modifier.focusRequester(first)
+                                    } else {
+                                        Modifier
+                                    },
                                 ) {
-                                    Modifier.focusRequester(first)
-                                } else {
-                                    Modifier
-                                },
-                            ) {
-                                Text(c.name, color = Sov.Slate200, fontSize = 14.sp)
+                                    Text(c.name, color = Sov.Slate200, fontSize = 14.sp)
+                                }
                             }
                         }
                     }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Eyebrow("New collection")
+                        TextInputField(
+                            "Name",
+                            name,
+                            { name = it.take(64) },
+                            typing,
+                            { typing = it },
+                            if (choices.isNullOrEmpty()) {
+                                Modifier.focusRequester(
+                                    first,
+                                )
+                            } else {
+                                Modifier
+                            },
+                            action = ImeAction.Done,
+                            onAction = ::create,
+                        )
+                        SovButton(
+                            "Create",
+                            ::create,
+                            icon = Lucide.FolderPlus,
+                            variant = Variant.Outline,
+                            enabled = name.isNotBlank(),
+                            large = false,
+                        )
+                    }
+                    error?.let { Text(it, color = Sov.Red300, fontSize = 14.sp) }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Eyebrow("New collection")
-                    TextInputField(
-                        "Name",
-                        name,
-                        { name = it.take(64) },
-                        typing,
-                        { typing = it },
-                        if (choices.isNullOrEmpty()) Modifier.focusRequester(first) else Modifier,
-                        action = ImeAction.Done,
-                        onAction = ::create,
-                    )
-                    SovButton(
-                        "Create",
-                        ::create,
-                        icon = Lucide.FolderPlus,
-                        variant = Variant.Outline,
-                        enabled = name.isNotBlank(),
-                        large = false,
-                    )
-                }
-                error?.let { Text(it, color = Sov.Red300, fontSize = 14.sp) }
             }
         }
     }

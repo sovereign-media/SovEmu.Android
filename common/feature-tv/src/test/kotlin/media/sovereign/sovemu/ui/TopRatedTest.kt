@@ -48,7 +48,7 @@ class TopRatedTest {
     }
 
     @Test
-    fun aTopRatedCardOpensTheGameOnItsSystemsPage() {
+    fun aTopRatedCardOpensTheGamesPanelHere() {
         home(
             HomeFeed(
                 featured = emptyList(),
@@ -65,7 +65,10 @@ class TopRatedTest {
         rule.onAllNodes(
             hasClickAction() and hasText("NES"),
         ).onLast().performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(listOf("nes" to 9), opened)
+        rule.waitForIdle()
+        // Home stays: the game's panel opens over it.
+        assertEquals(emptyList<Pair<String, Int?>>(), opened)
+        rule.onNodeWithText("Add to favourites").assertExists()
     }
 
     @Test

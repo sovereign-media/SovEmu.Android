@@ -199,134 +199,136 @@ private fun ColumnScope.DeviceList(
     state.error?.let {
         Text(it, color = Sov.Amber200, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
     }
-    Column(
-        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (devices.isEmpty()) {
-            Text(
-                "No controller or keyboard connected.",
-                color = Sov.Slate300,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        }
-        devices.forEachIndexed { i, d ->
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Sov.Surface.copy(alpha = 0.6f))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ScrollsMinimally {
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (devices.isEmpty()) {
+                Text(
+                    "No controller or keyboard connected.",
+                    color = Sov.Slate300,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+            devices.forEachIndexed { i, d ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Sov.Surface.copy(alpha = 0.6f))
+                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Sov.Accent.copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        LucideIcon(Lucide.Gamepad2, tint = Sov.Accent, size = 20.dp)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            d.name,
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                        // Its kind, and how it is connected: "Xbox · USB", "PlayStation · Bluetooth".
-                        Text(
-                            listOfNotNull(
-                                if (d.isKeyboard) "Keyboard" else d.model.family.title,
-                                d.connection?.label,
-                            ).joinToString(" · "),
-                            color = Sov.Slate400,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    if (!d.isKeyboard) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Sov.Accent.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LucideIcon(Lucide.Gamepad2, tint = Sov.Accent, size = 20.dp)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                d.name,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                            // Its kind, and how it is connected: "Xbox · USB", "PlayStation · Bluetooth".
+                            Text(
+                                listOfNotNull(
+                                    if (d.isKeyboard) "Keyboard" else d.model.family.title,
+                                    d.connection?.label,
+                                ).joinToString(" · "),
+                                color = Sov.Slate400,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        if (!d.isKeyboard) {
+                            SovButton(
+                                "Identify",
+                                {
+                                    // Neither rumble nor lights: say so, rather than do nothing.
+                                    cannot = if (controller.identify(d.device, scope)) {
+                                        cannot - d.device
+                                    } else {
+                                        cannot + d.device
+                                    }
+                                },
+                                variant = Variant.Glass,
+                                icon = Lucide.Vibrate,
+                                large = false,
+                            )
+                        }
                         SovButton(
-                            "Identify",
-                            {
-                                // Neither rumble nor lights: say so, rather than do nothing.
-                                cannot = if (controller.identify(d.device, scope)) {
-                                    cannot - d.device
-                                } else {
-                                    cannot + d.device
-                                }
-                            },
+                            if (state.loading) "Loading…" else "Buttons",
+                            { if (state.book != null) onOpen(d.device) },
                             variant = Variant.Glass,
-                            icon = Lucide.Vibrate,
+                            icon = Lucide.SlidersHorizontal,
                             large = false,
                         )
                     }
-                    SovButton(
-                        if (state.loading) "Loading…" else "Buttons",
-                        { if (state.book != null) onOpen(d.device) },
-                        variant = Variant.Glass,
-                        icon = Lucide.SlidersHorizontal,
-                        large = false,
-                    )
-                }
-                if (d.device in cannot) {
-                    Text(
-                        Identify.unsupported(d.name),
-                        color = Sov.Amber200,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Eyebrow("Player", Modifier.padding(end = 6.dp))
-                    for (port in 0 until Protocol.MAX_PORTS) {
-                        Toggle(
-                            on = d.port == port,
-                            onClick = { controller.assign(d.device, port) },
-                            modifier = if (i == 0 && port == (d.port ?: 0)) {
-                                Modifier.focusRequester(first)
-                            } else {
-                                Modifier
-                            },
-                        ) {
-                            Text(
-                                "${port + 1}",
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
+                    if (d.device in cannot) {
+                        Text(
+                            Identify.unsupported(d.name),
+                            color = Sov.Amber200,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Eyebrow("Player", Modifier.padding(end = 6.dp))
+                        for (port in 0 until Protocol.MAX_PORTS) {
+                            Toggle(
+                                on = d.port == port,
+                                onClick = { controller.assign(d.device, port) },
+                                modifier = if (i == 0 && port == (d.port ?: 0)) {
+                                    Modifier.focusRequester(first)
+                                } else {
+                                    Modifier
+                                },
+                            ) {
+                                Text(
+                                    "${port + 1}",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                        if (!d.isKeyboard) {
+                            Spacer(Modifier.weight(1f))
+                            SovButton(
+                                "Check latency",
+                                {
+                                    if (!controller.hasAnalog(d.device)) {
+                                        checks = checks + (d.device to LatencyUi.NoAnalog)
+                                    } else if (checking == null) {
+                                        checks = checks + (d.device to LatencyUi.Measuring)
+                                        controller.startLatencyCheck(d.device) { result ->
+                                            checks = checks + (d.device to LatencyUi.Done(result))
+                                        }
+                                    }
+                                },
+                                variant = Variant.Glass,
+                                icon = Lucide.Gauge,
+                                large = false,
                             )
                         }
                     }
-                    if (!d.isKeyboard) {
-                        Spacer(Modifier.weight(1f))
-                        SovButton(
-                            "Check latency",
-                            {
-                                if (!controller.hasAnalog(d.device)) {
-                                    checks = checks + (d.device to LatencyUi.NoAnalog)
-                                } else if (checking == null) {
-                                    checks = checks + (d.device to LatencyUi.Measuring)
-                                    controller.startLatencyCheck(d.device) { result ->
-                                        checks = checks + (d.device to LatencyUi.Done(result))
-                                    }
-                                }
-                            },
-                            variant = Variant.Glass,
-                            icon = Lucide.Gauge,
-                            large = false,
-                        )
-                    }
+                    checks[d.device]?.let { LatencyPanel(it) }
                 }
-                checks[d.device]?.let { LatencyPanel(it) }
             }
         }
     }
@@ -588,43 +590,45 @@ private fun ColumnScope.Bindings(
     }
 
     val list: @Composable (Modifier) -> Unit = { modifier ->
-        Column(
-            modifier.verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            rows.forEachIndexed { i, (button, label) ->
-                BindingRow(
-                    label = label,
-                    inputs = mapping.inputs(button).map {
-                        Controllers.inputLabel(model.id, model.family, it)
-                    },
-                    capturing = capturing == button,
-                    modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
-                    onFocused = {
-                        if (it) {
-                            focused = button
-                        } else if (focused == button) {
-                            focused = null
-                        }
-                    },
-                ) { rebind(button) }
-            }
-            for (stick in sticks) {
-                BindingRow(
-                    label = stick.label,
-                    inputs = listOf(stick.stickName),
-                    capturing = false,
-                    onFocused = {
-                        if (it) {
-                            focusedStick = stick
-                        } else if (focusedStick == stick) {
-                            focusedStick = null
-                        }
-                    },
-                ) {
-                    message =
-                        "${stick.label} is always the ${stick.stickName.lowercase()}: " +
-                        "sticks are not remapped"
+        ScrollsMinimally {
+            Column(
+                modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                rows.forEachIndexed { i, (button, label) ->
+                    BindingRow(
+                        label = label,
+                        inputs = mapping.inputs(button).map {
+                            Controllers.inputLabel(model.id, model.family, it)
+                        },
+                        capturing = capturing == button,
+                        modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+                        onFocused = {
+                            if (it) {
+                                focused = button
+                            } else if (focused == button) {
+                                focused = null
+                            }
+                        },
+                    ) { rebind(button) }
+                }
+                for (stick in sticks) {
+                    BindingRow(
+                        label = stick.label,
+                        inputs = listOf(stick.stickName),
+                        capturing = false,
+                        onFocused = {
+                            if (it) {
+                                focusedStick = stick
+                            } else if (focusedStick == stick) {
+                                focusedStick = null
+                            }
+                        },
+                    ) {
+                        message =
+                            "${stick.label} is always the ${stick.stickName.lowercase()}: " +
+                            "sticks are not remapped"
+                    }
                 }
             }
         }
