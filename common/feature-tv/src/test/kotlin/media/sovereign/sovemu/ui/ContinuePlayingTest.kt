@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import media.sovereign.sovemu.Load
@@ -49,6 +50,9 @@ class ContinuePlayingTest {
                 server = "http://h:8080",
                 onRetry = {},
                 onSignOut = {},
+                panel = NoPanelData,
+                onFavourite = { _, _ -> null },
+                onPatch = { _, _ -> null },
             )
         }
     }
@@ -76,12 +80,55 @@ class ContinuePlayingTest {
     }
 
     @Test
-    fun gameDetailsOpensTheGamesPanelOnItsSystemsPage() {
+    fun gameDetailsOpensTheGamesPanelHereAndBackReturnsToTheCard() {
         home(game(id = 7, title = "Zelda", autoSave = saved))
         openCard()
         rule.onNodeWithText("Game details").performClick()
-        assertEquals(listOf("nes" to 7), opened)
+        rule.waitForIdle()
+        // Home stays: the game's own panel opens over it.
+        assertEquals(emptyList<Pair<String, Int?>>(), opened)
         assertEquals(emptyList<Pair<Int, Start>>(), played)
+        rule.onNodeWithText("Add to favourites").assertExists()
+        rule.onNodeWithText("Game details").assertDoesNotExist()
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Add to favourites").assertDoesNotExist()
+        rule.onAllNodes(hasClickAction() and hasText("NES")).onFirst().assertIsFocused()
+    }
+
+    @Test
+    fun okOnTheHerosTickerOpensTheGamesPanelHere() {
+        rule.setContent {
+            TestApp {
+                HomeScreen(
+                    Load.Ready(
+                        HomeFeed(
+                            featured = listOf(game(id = 9, title = "Metroid")),
+                            recent = emptyList(),
+                            added = emptyList(),
+                        ),
+                    ),
+                    listOf(system()),
+                    onPlay = { g, start -> played += g.id to start },
+                    onSystem = { s: SystemSummary, open -> opened += s.id to open },
+                    onSearch = {},
+                    server = "http://h:8080",
+                    onRetry = {},
+                    onSignOut = {},
+                    panel = NoPanelData,
+                    onFavourite = { _, _ -> null },
+                    onPatch = { _, _ -> null },
+                )
+            }
+        }
+        // The band has no buttons: OK on its ticker opens the game showing.
+        rule.onNodeWithContentDescription("Go to slide 1").performClick()
+        rule.waitForIdle()
+        assertEquals(emptyList<Pair<String, Int?>>(), opened)
+        rule.onNodeWithText("Add to favourites").assertExists()
+        rule.onNodeWithText("Play").performClick()
+        assertEquals(listOf(9 to Start.New), played)
     }
 
     @Test
@@ -104,8 +151,8 @@ class ContinuePlayingTest {
         rule.onAllNodes(hasClickAction() and hasText("NES")).onFirst().assertIsFocused()
     }
 
-    /** Continue playing → Game details opens the game's panel on its system's page; Back from
-     *  that panel lands on its card in the grid, not back on Home. */
+    /** A row's card opens the game's panel on its system's page; Back from that panel lands on
+     *  its card in the grid, not back on Home. */
     @Test
     fun backFromThePanelItWasOpenedOnLandsInTheGrid() {
         rule.setContent {

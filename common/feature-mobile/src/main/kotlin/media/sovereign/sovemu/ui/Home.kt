@@ -59,6 +59,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,19 +71,21 @@ import kotlinx.coroutines.launch
 import media.sovereign.sovemu.Load
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.GameIndex
+import media.sovereign.sovemu.core.GamePatch
 import media.sovereign.sovemu.core.HomeFeed
 import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.assetCacheKey
 import media.sovereign.sovemu.core.badge
 import media.sovereign.sovemu.core.byline
 import media.sovereign.sovemu.core.formatAgo
+import media.sovereign.sovemu.core.game
 
 private const val ADVANCE_MS = 9000L
 
 /**
  * Home, as the web client's: a hero of featured games over rows of games to continue, systems
  * and recently added games. The D-pad moves between rows and along them; on the hero, left and
- * right change game and A plays. A "Continue playing" card opens a panel here (where the player
+ * right change game and A opens its details. A "Continue playing" card opens a panel here (where the player
  * left off, Continue, Game details); any other game card opens the game's panel on its system's
  * page. X searches every system.
  */
@@ -96,6 +99,9 @@ fun HomeScreen(
     server: String,
     onRetry: () -> Unit,
     onSignOut: () -> Unit,
+    panel: GamePanelData,
+    onFavourite: suspend (Game, Boolean) -> String?,
+    onPatch: suspend (Game, GamePatch?) -> String?,
     modifier: Modifier = Modifier,
 ) {
     when (feed) {
@@ -103,9 +109,17 @@ fun HomeScreen(
             modifier.fillMaxWidth().aspectRatio(16 / 6.3f).background(Sov.Panel.copy(alpha = 0.4f)),
         )
 
-        is Load.Failed -> Unreachable(server, feed.message, onRetry, onSignOut, modifier)
+        is Load.Failed -> Unreachable(
+            server,
+            feed.message,
+            onRetry,
+            onSignOut,
+            modifier.padding(start = LocalNavInset.current),
+        )
 
-        is Load.Ready -> HomeContent(feed.value, systems, onPlay, onSystem, onSearch, modifier)
+        is Load.Ready -> HomeContent(
+            feed.value, systems, onPlay, onSystem, onSearch, panel, onFavourite, onPatch, modifier,
+        )
     }
 }
 
@@ -116,6 +130,9 @@ private fun HomeContent(
     onPlay: (Game, Start) -> Unit,
     onSystem: (SystemSummary, Int?) -> Unit,
     onSearch: () -> Unit,
+    panel: GamePanelData,
+    onFavourite: suspend (Game, Boolean) -> String?,
+    onPatch: suspend (Game, GamePatch?) -> String?,
     modifier: Modifier = Modifier,
 ) {
     val systems = remember(all) { all.filter { it.gameCount > 0 } }
@@ -133,8 +150,26 @@ private fun HomeContent(
             }
         }
     }
-    // Back from a game with the panel open: the panel takes the focus, not the card behind it.
-    remember { if (resumeId != null) memory.pending = null }
+    // The game whose details panel is open over Home (the hero's Details, or Game details from
+    // Continue), and the card the focus goes back to when it closes.
+    var detailsId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var detailsFrom by rememberSaveable { mutableStateOf("hero") }
+    val details = remember(detailsId, feed) { detailsId?.let(feed::game) }
+    fun openDetails(game: Game, from: String) {
+        detailsFrom = from
+        detailsId = game.id
+    }
+    fun closeDetails() {
+        if (detailsId == null) return
+        detailsId = null
+        scope.launch {
+            withFrameNanos { }
+            memory.focus(detailsFrom)
+        }
+    }
+    BackHandler(enabled = details != null, onBack = ::closeDetails)
+    // Back from a game with a panel open: the panel takes the focus, not the card behind it.
+    remember { if (resumeId != null || detailsId != null) memory.pending = null }
     fun closeResume() {
         val id = resumeId ?: return
         resumeId = null
@@ -147,7 +182,7 @@ private fun HomeContent(
     Box(
         // X (the top face button) searches every system, as on the web.
         modifier.fillMaxSize().onPreviewKeyEvent { e ->
-            if (resume == null && e.type == KeyEventType.KeyDown &&
+            if (resume == null && details == null && e.type == KeyEventType.KeyDown &&
                 (e.key == Key.ButtonY || e.key == Key.Search)
             ) {
                 onSearch()
@@ -158,10 +193,12 @@ private fun HomeContent(
         },
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 112.dp)) {
-            Hero(feed.featured, byId, memory, systems.isEmpty(), onFocus = {
+            val paused = details != null
+            Hero(feed.featured, byId, memory, systems.isEmpty(), paused, onFocus = {
                 scope.launch { scroll.animateScrollTo(0) }
-            }, onPlay = {
-                onPlay(it, Start.Ask)
+            }, onDetails = { g ->
+                // The game's panel, here over Home: details never take the player away.
+                openDetails(g, "hero")
             }, onBrowse = { g -> byId[g.system]?.let { onSystem(it, null) } })
             Column(
                 Modifier.offset(y = (-32).dp),
@@ -260,8 +297,22 @@ private fun HomeContent(
             resume?.let { byId[it.system] },
             onClose = ::closeResume,
             onPlay = { start -> resume?.let { onPlay(it, start) } },
-            // On to the game's own panel; Back from there comes back here, to this panel.
-            onDetails = { resume?.let { g -> byId[g.system]?.let { onSystem(it, g.id) } } },
+            // The game's own panel, here over Home; closing it comes back to its card.
+            onDetails = {
+                resume?.let { g ->
+                    resumeId = null
+                    openDetails(g, "recent:${g.id}")
+                }
+            },
+        )
+        GamePanelHost(
+            details,
+            details?.let { byId[it.system] },
+            panel,
+            onClose = ::closeDetails,
+            onPlay = onPlay,
+            onFavourite = onFavourite,
+            onPatch = onPatch,
         )
     }
 }
@@ -273,19 +324,23 @@ private fun Hero(
     systems: Map<String, SystemSummary>,
     memory: FocusMemory,
     empty: Boolean,
+    /** A panel is open over the hero: it stays on its game. */
+    paused: Boolean,
     onFocus: () -> Unit,
-    onPlay: (Game) -> Unit,
+    onDetails: (Game) -> Unit,
     onBrowse: (Game) -> Unit,
 ) {
     val form = LocalForm.current
     val n = games.size
     var index by rememberSaveable { mutableIntStateOf(0) }
-    val go = { i: Int -> if (n > 0) index = (i + n) % n }
-    LaunchedEffect(index, n) {
-        if (n < 2) return@LaunchedEffect
+    // The ends are ends: nothing wraps round, and moving on by itself stops at the last game.
+    val go = { i: Int -> if (n > 0) index = i.coerceIn(0, n - 1) }
+    LaunchedEffect(index, n, paused) {
+        if (paused || index >= n - 1) return@LaunchedEffect
         delay(ADVANCE_MS)
-        index = (index + 1) % n
+        index += 1
     }
+    val inset = LocalNavInset.current
     val box = if (form.wide) {
         Modifier.fillMaxWidth().aspectRatio(
             16 / 6.3f,
@@ -333,84 +388,83 @@ private fun Hero(
             }) { _, d -> dx += d }
         },
     ) {
-        // Changing game cross-fades; only the outgoing and incoming slides are ever composed.
-        Crossfade(game, animationSpec = tween(700), label = "hero") { g ->
-            Slide(g, systems[g.system])
+        // The backdrop reaches under the dock and fades into the page at its foot, whatever
+        // the page's background is, rather than ending in an edge.
+        Box(Modifier.matchParentSize().fadeOut()) {
+            // Changing game cross-fades; only the outgoing and incoming slides are ever composed.
+            Crossfade(game, animationSpec = tween(700), label = "hero") { g ->
+                Slide(g, systems[g.system])
+            }
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.horizontalGradient(
+                        0f to Color.Black.copy(alpha = 0.85f),
+                        0.5f to Color.Black.copy(alpha = 0.35f),
+                        1f to Color.Transparent,
+                    ),
+                ),
+            )
         }
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(
-                    0f to Color.Black.copy(alpha = 0.85f),
-                    0.5f to Color.Black.copy(alpha = 0.35f),
-                    1f to Color.Transparent,
-                ),
-            ),
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.7f to Color.Black.copy(alpha = 0.3f),
-                    1f to Color.Black,
-                ),
-            ),
-        )
-        Box(
-            Modifier.align(
-                Alignment.BottomCenter,
-            ).fillMaxWidth().height(
-                96.dp,
-            ).background(Brush.verticalGradient(listOf(Color.Transparent, Sov.Surface))),
-        )
 
         Column(
             Modifier.align(Alignment.BottomStart).widthIn(max = 672.dp)
                 .padding(
-                    start = if (form.wide) 48.dp else 24.dp,
+                    start = (if (form.wide) 48.dp else 24.dp) + inset,
                     end = 48.dp,
-                    bottom = if (form.wide) 64.dp else 56.dp,
+                    // High enough that the rows below never crowd it.
+                    bottom = if (form.wide) 112.dp else 80.dp,
                 ),
         ) {
-            SystemBadge(short, system?.colour() ?: Sov.Accent)
-            Text(
+            // Outlined, so every line reads over any picture.
+            OutlinedText(
                 game.title,
-                color = Color.White,
-                fontWeight = FontWeight.Black,
-                fontSize = if (form.wide) 44.sp else 30.sp,
-                lineHeight = if (form.wide) 48.sp else 34.sp,
+                Color.White,
+                style = TextStyle(
+                    fontWeight = FontWeight.Black,
+                    fontSize = if (form.wide) 44.sp else 30.sp,
+                    lineHeight = if (form.wide) 48.sp else 34.sp,
+                ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 12.dp),
+                width = 4.dp,
             )
+            system?.let {
+                OutlinedText(
+                    it.name,
+                    Color.White,
+                    Modifier.padding(top = 4.dp),
+                    style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             val line = game.byline
             if (line.isNotEmpty()) {
-                Text(
+                OutlinedText(
                     line,
-                    color = Sov.Slate300,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(top = 8.dp),
+                    Sov.Slate300,
+                    Modifier.padding(top = 8.dp),
+                    style = TextStyle(fontSize = 14.sp),
                 )
             }
             game.description?.let {
-                Text(
+                OutlinedText(
                     it,
-                    color = Sov.Slate300,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
+                    Sov.Slate300,
+                    Modifier.padding(top = 12.dp),
+                    style = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
                     maxLines = if (form.wide) 3 else 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 12.dp),
                 )
             }
             Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SovButton(
-                    "Play",
+                    "Details",
                     {
-                        onPlay(game)
+                        onDetails(game)
                     },
                     variant = Variant.Light,
-                    icon = Lucide.Play,
-                    filledIcon = true,
+                    icon = Lucide.Info,
                     modifier = Modifier
                         .remembersFocus(memory, "hero", initial = false)
                         // The hero is the top of the page: focusing it shows all of it.
@@ -418,11 +472,15 @@ private fun Hero(
                         .onPreviewKeyEvent {
                             if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             when (it.key) {
-                                Key.DirectionLeft -> {
+                                // On the first game, left goes on to the dock.
+                                Key.DirectionLeft -> if (index > 0) {
                                     go(index - 1)
                                     true
+                                } else {
+                                    false
                                 }
 
+                                // On the last, right goes nowhere.
                                 Key.DirectionRight -> {
                                     go(index + 1)
                                     true
@@ -441,13 +499,16 @@ private fun Hero(
         }
 
         if (n > 1) {
-            if (form.wide) {
+            // An arrow only where there is a game to go to.
+            if (form.wide && index > 0) {
                 Arrow(
                     Lucide.ChevronLeft,
-                    Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
+                    Modifier.align(Alignment.CenterStart).padding(start = 12.dp + inset),
                 ) {
                     go(index - 1)
                 }
+            }
+            if (form.wide && index < n - 1) {
                 Arrow(
                     Lucide.ChevronRight,
                     Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
@@ -539,10 +600,17 @@ private fun HomeRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
+    val inset = LocalNavInset.current
     Column {
-        SectionTitle(title, icon, Modifier.padding(horizontal = 32.dp).padding(bottom = 4.dp))
+        SectionTitle(
+            title,
+            icon,
+            Modifier.padding(start = 32.dp + inset, end = 32.dp).padding(bottom = 4.dp),
+        )
+        // After the dock, not under it: a row that starts left of the dock is never a candidate
+        // for Right out of it.
         LazyRow(
-            Modifier.fillMaxWidth().focusRestorer(),
+            Modifier.padding(start = inset).fillMaxWidth().focusRestorer(),
             contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             content = content,

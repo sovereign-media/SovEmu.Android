@@ -40,6 +40,9 @@ class TopRatedTest {
                 server = "http://h:8080",
                 onRetry = {},
                 onSignOut = {},
+                panel = NoPanelData,
+                onFavourite = { _, _ -> null },
+                onPatch = { _, _ -> null },
             )
         }
     }

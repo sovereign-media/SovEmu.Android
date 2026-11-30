@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -40,11 +41,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -86,13 +91,21 @@ fun NavFrame(
      * frame).
      */
     paintsBackground: Boolean = false,
+    /**
+     * The screen draws under the dock (Home's hero reaches the left edge): it gets the whole
+     * width and pads its own content by [LocalNavInset].
+     */
+    underNav: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val dimmer = remember { NavDimmer() }
+    val brand = rememberBrandLine(if (underNav) 0.dp else DOCK)
+    val dockFocus = remember { FocusRequester() }
     Box(
         modifier
             .fillMaxSize()
-            .then(if (paintsBackground) Modifier else Modifier.background(Sov.Surface)),
+            .then(if (paintsBackground) Modifier else Modifier.background(Sov.Surface))
+            .onPlaced(brand::frame),
     ) {
         // The server's background over the surface colour, as on the web: a transparent image,
         // cropped to cover the screen.
@@ -102,14 +115,23 @@ fun NavFrame(
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(start = 64.dp),
-        ) { CompositionLocalProvider(LocalNavDimmer provides dimmer) { content() } }
-        NavGutterScrim(dimmer, Modifier.fillMaxHeight().width(64.dp))
+                .padding(start = if (underNav) 0.dp else DOCK),
+        ) {
+            CompositionLocalProvider(
+                LocalNavDimmer provides dimmer,
+                LocalNavInset provides if (underNav) DOCK else 0.dp,
+                LocalBrandLine provides brand.line,
+                LocalDockFocus provides dockFocus,
+                content = content,
+            )
+        }
+        // A screen under the dock dims its own column with its scrim.
+        if (!underNav) NavGutterScrim(dimmer, Modifier.fillMaxHeight().width(DOCK))
         NavScrim(dimmer, Modifier.statusBarsPadding().padding(16.dp)) {
-            Brand(Modifier.clickable(onClick = nav.home))
+            Brand(Modifier.clickable(onClick = nav.home).onGloballyPositioned(brand::brand))
         }
         NavScrim(dimmer, Modifier.align(Alignment.CenterStart).padding(start = 10.dp)) {
-            Dock(section, nav, user, systems, Modifier)
+            Dock(section, nav, user, systems, dockFocus, Modifier)
         }
     }
 }
@@ -120,9 +142,12 @@ private fun Dock(
     nav: Nav,
     user: User?,
     systems: List<SystemSummary>,
+    /** The current section's entry: where the dock is entered by name. */
+    focus: FocusRequester,
     modifier: Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
+    fun at(s: Section) = if (section == s) Modifier.focusRequester(focus) else Modifier
     // Read at layout time (animatedWidth), so opening the dock re-lays it out on each frame
     // without recomposing its entries.
     val width = animateDpAsState(if (open) 192.dp else 44.dp, tween(200), label = "dock")
@@ -135,13 +160,22 @@ private fun Dock(
             .padding(2.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        DockEntry(Lucide.House, "Home", section == Section.Home, width, open, onClick = nav.home)
+        DockEntry(
+            Lucide.House,
+            "Home",
+            section == Section.Home,
+            width,
+            open,
+            at(Section.Home),
+            onClick = nav.home,
+        )
         DockEntry(
             Lucide.Search,
             "Search",
             section == Section.Search,
             width,
             open,
+            at(Section.Search),
             onClick = nav.search,
         )
         SystemsMenu(systems, nav) { show ->
@@ -151,6 +185,7 @@ private fun Dock(
                 section == Section.Systems,
                 width,
                 open,
+                at(Section.Systems),
                 onClick = show,
             )
         }
@@ -184,13 +219,14 @@ private fun DockEntry(
     current: Boolean,
     width: State<Dp>,
     open: Boolean,
+    modifier: Modifier = Modifier,
     avatar: String? = null,
     onClick: () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Row(
-        Modifier
+        modifier
             .animatedWidth(width, 44.dp)
             .clip(CircleShape)
             .background(

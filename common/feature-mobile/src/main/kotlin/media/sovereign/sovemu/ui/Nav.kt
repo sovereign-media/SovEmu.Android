@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -87,14 +89,23 @@ fun NavFrame(
      * frame).
      */
     paintsBackground: Boolean = false,
+    /**
+     * The screen draws under the dock (Home's hero reaches the left edge): it gets the whole
+     * width and pads its own content by [LocalNavInset].
+     */
+    underNav: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val wide = LocalForm.current.wide
     val dimmer = remember { NavDimmer() }
+    // Only the dock's column can be drawn under; the tab bar always keeps the screen clear.
+    val under = underNav && wide
+    val brand = rememberBrandLine(if (wide && !under) DOCK else 0.dp)
     Box(
         modifier
             .fillMaxSize()
-            .then(if (paintsBackground) Modifier else Modifier.background(Sov.Surface)),
+            .then(if (paintsBackground) Modifier else Modifier.background(Sov.Surface))
+            .onPlaced(brand::frame),
     ) {
         // The server's background over the surface colour, as on the web: a transparent image,
         // cropped to cover the screen.
@@ -104,17 +115,28 @@ fun NavFrame(
         Box(
             Modifier
                 .fillMaxSize()
-                .padding(start = if (wide) 64.dp else 0.dp, bottom = if (wide) 0.dp else 56.dp),
-        ) { CompositionLocalProvider(LocalNavDimmer provides dimmer) { content() } }
+                .padding(
+                    start = if (wide && !under) DOCK else 0.dp,
+                    bottom = if (wide) 0.dp else 56.dp,
+                ),
+        ) {
+            CompositionLocalProvider(
+                LocalNavDimmer provides dimmer,
+                LocalNavInset provides if (under) DOCK else 0.dp,
+                LocalBrandLine provides if (wide) brand.line else null,
+                content = content,
+            )
+        }
         val gutter = if (wide) {
-            Modifier.fillMaxHeight().width(64.dp)
+            Modifier.fillMaxHeight().width(DOCK)
         } else {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp)
         }
-        NavGutterScrim(dimmer, gutter)
+        // A screen under the dock dims its own column with its scrim.
+        if (!under) NavGutterScrim(dimmer, gutter)
         if (wide) {
             NavScrim(dimmer, Modifier.statusBarsPadding().padding(16.dp)) {
-                Brand(Modifier.clickable(onClick = nav.home))
+                Brand(Modifier.clickable(onClick = nav.home).onGloballyPositioned(brand::brand))
             }
             NavScrim(dimmer, Modifier.align(Alignment.CenterStart).padding(start = 10.dp)) {
                 Dock(section, nav, user, systems, Modifier)
