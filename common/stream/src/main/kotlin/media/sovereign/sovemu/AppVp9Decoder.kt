@@ -1,6 +1,7 @@
 package media.sovereign.sovemu
 
 import android.os.SystemClock
+import android.util.Log
 import java.nio.ByteBuffer
 import org.webrtc.EncodedImage
 import org.webrtc.JavaI420Buffer
@@ -22,17 +23,21 @@ import org.webrtc.VideoFrame
  */
 internal class AppVp9Decoder(private val fullColour: Boolean) : VideoDecoder {
     private var handle = 0L
-    private var threads = 1
+
+    /**
+     * The device's cores, up to [MAX_THREADS]: not WebRTC's settings.numberOfCores, which is 1 for
+     * a decoder made in Java. Known from the start, since WebRTC reads [getImplementationName]
+     * once, when it creates the decoder, before [initDecode].
+     */
+    private val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, MAX_THREADS)
     private var callback: VideoDecoder.Callback? = null
 
     override fun initDecode(
         settings: VideoDecoder.Settings,
         callback: VideoDecoder.Callback,
     ): VideoCodecStatus {
-        // The device's cores, not WebRTC's settings.numberOfCores: it passes 1 to a decoder made
-        // in Java, which left the Fire TV Stick's other three cores idle.
-        threads = Runtime.getRuntime().availableProcessors().coerceIn(1, MAX_THREADS)
         handle = nativeOpen(threads)
+        Log.i(TAG, "decoding VP9 (${if (fullColour) "4:4:4" else "4:2:0"}) on $threads threads")
         if (handle == 0L) return VideoCodecStatus.ERROR
         this.callback = callback
         return VideoCodecStatus.OK
