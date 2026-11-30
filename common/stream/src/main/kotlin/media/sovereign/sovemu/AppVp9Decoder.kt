@@ -29,7 +29,9 @@ internal class AppVp9Decoder(private val fullColour: Boolean) : VideoDecoder {
         settings: VideoDecoder.Settings,
         callback: VideoDecoder.Callback,
     ): VideoCodecStatus {
-        threads = settings.numberOfCores.coerceIn(1, MAX_THREADS)
+        // The device's cores, not WebRTC's settings.numberOfCores: it passes 1 to a decoder made
+        // in Java, which left the Fire TV Stick's other three cores idle.
+        threads = Runtime.getRuntime().availableProcessors().coerceIn(1, MAX_THREADS)
         handle = nativeOpen(threads)
         if (handle == 0L) return VideoCodecStatus.ERROR
         this.callback = callback
