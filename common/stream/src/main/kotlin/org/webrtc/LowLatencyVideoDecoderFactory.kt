@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.view.Surface
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import media.sovereign.sovemu.FullColourVp9Decoder
 import media.sovereign.sovemu.core.DecoderChoice
 import media.sovereign.sovemu.core.DecoderLatency
 import media.sovereign.sovemu.core.DecoderSetup
@@ -38,7 +39,16 @@ class LowLatencyVideoDecoderFactory(
     private val software = SoftwareVideoDecoderFactory()
     private val platformSoftware = PlatformSoftwareVideoDecoderFactory(egl)
 
-    override fun getSupportedCodecs(): Array<VideoCodecInfo> = defaults.supportedCodecs
+    /**
+     * The library's codecs, and VP9 in 4:4:4 (profile 1) when the app's libvpx loaded: the app
+     * decodes that itself ([FullColourVp9Decoder]), since WebRTC's would give its frames to Java
+     * as 4:2:0.
+     */
+    override fun getSupportedCodecs(): Array<VideoCodecInfo> {
+        val library = defaults.supportedCodecs
+        if (!FullColourVp9Decoder.available) return library
+        return library + VideoCodecInfo("VP9", mapOf(PROFILE_ID to "1"), emptyList())
+    }
 
     /**
      * The decoder [createDecoder] would give each supported codec, for the capabilities this
@@ -126,6 +136,7 @@ class LowLatencyVideoDecoderFactory(
     }
 
     override fun createDecoder(info: VideoCodecInfo): VideoDecoder? {
+        if (fullColour(info)) return watched(FullColourVp9Decoder())
         // WebRTC's own software decoder, made once: asked whether it is native, and used.
         val native = software.createDecoder(info)
         val chosen = hardware.createDecoder(info)
@@ -136,6 +147,10 @@ class LowLatencyVideoDecoderFactory(
         val hw = chosen?.let { watched(configurable(info, it)) }
         return if (hw != null && sw != null) VideoDecoderFallback(sw, hw) else hw ?: sw
     }
+
+    /** Whether [info] is VP9 in 4:4:4, which the app's own decoder takes. */
+    private fun fullColour(info: VideoCodecInfo): Boolean = info.name.equals("VP9", true) &&
+        info.params[PROFILE_ID] == "1" && FullColourVp9Decoder.available
 
     /** Whether each hardware decoder (by name and mime type) has a low-latency mode; asked once. */
     private val lowLatencyModes = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
@@ -268,6 +283,9 @@ private class Codec(
     override fun setParameters(params: Bundle) = codec.setParameters(params)
     override fun getCodecInfo(): MediaCodecInfo = codec.codecInfo
 }
+
+/** VP9's profile in a codec's SDP parameters: 0 is 4:2:0, 1 is 4:4:4. */
+private const val PROFILE_ID = "profile-id"
 
 /** The render time reported for a frame that came without a `DecodeInfo`. */
 internal const val NO_RENDER_TIME = -1L
