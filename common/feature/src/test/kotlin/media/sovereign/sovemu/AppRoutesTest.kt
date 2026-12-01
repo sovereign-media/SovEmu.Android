@@ -13,6 +13,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import media.sovereign.sovemu.core.ClientKind
 import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.User
 import media.sovereign.sovemu.ui.Nav
@@ -35,7 +36,7 @@ class AppRoutesTest {
     fun anEntryShowsSystemsThatLoadAfterItIsFirstShown() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val settings = Settings(context)
-        val api = SovEmuApi(settings)
+        val api = SovEmuApi(settings, ClientKind.TV)
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val controller = Controller()
         val shell = Shell(

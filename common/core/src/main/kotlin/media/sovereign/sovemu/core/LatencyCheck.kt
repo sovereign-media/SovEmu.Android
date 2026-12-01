@@ -79,16 +79,15 @@ class LatencyCheck {
                 else -> Verdict.Slow
             }
 
-        /** The headline: the verdict and the typical gap. */
-        val summary: String
-            get() {
-                val ms = typicalMs.roundToInt().coerceAtLeast(1)
-                return when (verdict) {
-                    Verdict.Good -> "Good: a report about every $ms ms."
-                    Verdict.Ok -> "OK: a report about every $ms ms. Fine for most games."
-                    Verdict.Slow -> "Slow: a report only about every $ms ms. " + SLOW_ADVICE
-                }
+        /** The headline: the verdict and the typical gap, its advice naming the [client]. */
+        fun summary(client: ClientKind): String {
+            val ms = typicalMs.roundToInt().coerceAtLeast(1)
+            return when (verdict) {
+                Verdict.Good -> "Good: a report about every $ms ms."
+                Verdict.Ok -> "OK: a report about every $ms ms. Fine for most games."
+                Verdict.Slow -> "Slow: a report only about every $ms ms. " + slowAdvice(client)
             }
+        }
 
         /** The detail under the headline. */
         val detail: String
@@ -102,20 +101,24 @@ class LatencyCheck {
     enum class Verdict { Good, Ok, Slow }
 
     companion object {
-        private const val SLOW_ADVICE =
-            "A controller on a cable or with its own USB receiver, or a clear line of sight " +
-                "to this device, may help."
+        private fun slowAdvice(client: ClientKind): String =
+            "A controller on a cable or with a USB receiver, or a clear line of sight to this " +
+                "${client.noun}, may help."
 
         /** Shown while the check runs. */
         const val INSTRUCTION = "Move the left stick in circles (or squeeze a trigger)…"
 
-        /** Shown with every result, and before a check: what the numbers are, and aren't. */
-        const val HELP =
-            "Rough numbers. This times how often the controller sends its state to this device, " +
-                "which is most of the delay a wireless controller adds. It can't see the " +
-                "controller's own processing or the radio's fixed delay, so two controllers " +
-                "with the same result can still differ. It needs an analog stick or trigger: " +
-                "buttons and the D-pad only send when pressed or released, so they can't be timed."
+        /**
+         * Shown with every result, and before a check: what the numbers are, and aren't, on
+         * this [client].
+         */
+        fun help(client: ClientKind): String =
+            "Rough numbers. This times how often the controller sends its state to this " +
+                "${client.noun}, which is most of the delay a wireless controller adds. It " +
+                "can't see the controller's processing or the radio's fixed delay, so two " +
+                "controllers with the same result can still differ. It needs an analog stick " +
+                "or trigger. Buttons and the D-pad only send when pressed or released, so " +
+                "they can't be timed."
 
         /** A controller with no analog stick or trigger. */
         const val NO_ANALOG =

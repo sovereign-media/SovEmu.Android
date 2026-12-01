@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import media.sovereign.sovemu.Settings
 import media.sovereign.sovemu.SovEmuApi
 import media.sovereign.sovemu.core.AccountStore
+import media.sovereign.sovemu.core.ClientKind
 import media.sovereign.sovemu.core.CustomHeader
 import media.sovereign.sovemu.core.Sealer
 import org.junit.Assert.assertEquals
@@ -48,7 +49,7 @@ class LaunchViewModelsTest {
             Triple("2", "http://one", 9),
             Triple("3", "http://two", 1),
         )
-        val api = SovEmuApi(settings)
+        val api = SovEmuApi(settings, ClientKind.Phone)
         val picker = AccountPickerViewModel(api, settings)
         idle()
         assertEquals(listOf("u1", "u2"), picker.uiState.value.accounts.map { it.userName })
@@ -70,7 +71,7 @@ class LaunchViewModelsTest {
 
     @Test
     fun savedHeadersAreCountedOnTheSignInForm() {
-        val api = SovEmuApi(settings)
+        val api = SovEmuApi(settings, ClientKind.Phone)
         val form = LoginViewModel(newServer = true, api = api, settings = settings)
         val headers = CustomHeadersViewModel(settings)
         idle()

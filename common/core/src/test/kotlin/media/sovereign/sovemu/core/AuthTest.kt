@@ -80,6 +80,7 @@ class AuthTest {
             }),
             accounts,
             ::address,
+            ClientKind.Phone,
             now = { clock },
         )
     }

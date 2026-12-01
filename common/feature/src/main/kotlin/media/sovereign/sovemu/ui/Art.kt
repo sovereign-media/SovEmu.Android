@@ -12,10 +12,18 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
 import media.sovereign.sovemu.SovEmuApi
+import media.sovereign.sovemu.core.ClientKind
 import media.sovereign.sovemu.core.assetCacheKey
 
 /** The API, for the composables that load from the server ([Art], [VideoSnap]). */
 val LocalApi = staticCompositionLocalOf<SovEmuApi> { error("no API") }
+
+/**
+ * Which client this is ([ClientKind]: TV, tablet or phone), for the text that names it ("This TV
+ * is falling behind"): the app's [media.sovereign.sovemu.core.ClientInfo], provided once by
+ * `SovEmuActivity`, so no screen decides it for itself.
+ */
+val LocalClientKind = staticCompositionLocalOf<ClientKind> { error("no client kind") }
 
 /**
  * Artwork from the server (relative `/media/…` URL), filling its box; nothing while there is

@@ -278,7 +278,7 @@ private fun ColumnScope.DeviceList(
                     }
                     if (d.device in cannot) {
                         Text(
-                            Identify.unsupported(d.name),
+                            Identify.unsupported(d.name, LocalClientKind.current),
                             color = Sov.Amber200,
                             fontSize = 13.sp,
                             lineHeight = 18.sp,
@@ -356,6 +356,7 @@ internal sealed interface LatencyUi {
 /** *Check latency*'s instruction or result, always with what the numbers can and can't say. */
 @Composable
 internal fun LatencyPanel(state: LatencyUi) {
+    val client = LocalClientKind.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when (state) {
             LatencyUi.Measuring -> Text(
@@ -382,7 +383,7 @@ internal fun LatencyPanel(state: LatencyUi) {
                     )
                 } else {
                     Text(
-                        result.summary,
+                        result.summary(client),
                         color = when (result.verdict) {
                             LatencyCheck.Verdict.Good -> Color.White
                             LatencyCheck.Verdict.Ok -> Sov.Slate300
@@ -397,7 +398,7 @@ internal fun LatencyPanel(state: LatencyUi) {
             }
         }
         if (state != LatencyUi.NoAnalog) {
-            Text(LatencyCheck.HELP, color = Sov.Muted, fontSize = 12.sp, lineHeight = 17.sp)
+            Text(LatencyCheck.help(client), color = Sov.Muted, fontSize = 12.sp, lineHeight = 17.sp)
         }
     }
 }

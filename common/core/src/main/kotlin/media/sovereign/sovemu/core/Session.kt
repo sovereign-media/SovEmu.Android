@@ -52,12 +52,13 @@ sealed interface AuthState {
  *
  * [now] is a monotonic clock (ms), for the access token's expiry; [clock] the wall clock, for when
  * an account was last used. A sign-out's revocation is sent on [revokes] without waiting: a
- * sign-out works offline.
+ * sign-out works offline. [clientKind] names this client in a refusal's message.
  */
 class Session(
     private val client: TokenClient,
     private val accounts: AccountStore,
     private val server: () -> String,
+    private val clientKind: ClientKind,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
     private val clock: () -> Long = System::currentTimeMillis,
     private val revokes: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
@@ -154,7 +155,7 @@ class Session(
         val id = IdToken.read(tokens.idToken)
         val subject = id.subject ?: run {
             revoke(refreshToken, clientId)
-            throw AccountRefusal.NoIdentity.exception()
+            throw AccountRefusal.NoIdentity.exception(clientKind)
         }
         val account = when (
             val upsert = accounts.upsert(
@@ -169,7 +170,7 @@ class Session(
 
             is AccountUpsert.Refused -> {
                 revoke(refreshToken, clientId)
-                throw upsert.refusal.exception()
+                throw upsert.refusal.exception(clientKind)
             }
         }
         lock.withLock {

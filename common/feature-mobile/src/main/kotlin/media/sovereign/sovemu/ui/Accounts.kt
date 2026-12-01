@@ -248,7 +248,7 @@ fun ChooseServerScreen(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                KnownServers.HINT,
+                KnownServers.hint(LocalClientKind.current),
                 color = Sov.Muted,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
@@ -303,7 +303,11 @@ fun ChooseServerScreen(
                         icon = Lucide.Server,
                     )
                 } else {
-                    Text(KnownServers.CAP_LINE, color = Sov.Slate500, fontSize = 14.sp)
+                    Text(
+                        KnownServers.capLine(LocalClientKind.current),
+                        color = Sov.Slate500,
+                        fontSize = 14.sp,
+                    )
                 }
             }
         }
@@ -350,7 +354,11 @@ private fun RemoveServerConfirm(server: KnownServer, onCancel: () -> Unit, onRem
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
             )
-            Text(server.removeMessage, color = Sov.Slate300, fontSize = 15.sp)
+            Text(
+                server.removeMessage(LocalClientKind.current),
+                color = Sov.Slate300,
+                fontSize = 15.sp,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SovButton(
                     KnownServers.CANCEL,

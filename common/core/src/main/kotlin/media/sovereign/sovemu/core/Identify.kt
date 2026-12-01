@@ -14,12 +14,12 @@ object Identify {
     const val BLINK_MS = 250L
 
     /**
-     * What *Identify* says when [controller] can neither rumble nor light up on this device: the
-     * device's kernel has no rumble support for it, so no app can make it vibrate (an Xbox pad
-     * over Bluetooth on a Fire TV Stick, which rumbles on a TV with a newer kernel).
+     * What *Identify* says when [controller] can neither rumble nor light up on this [client]:
+     * the device's kernel has no rumble support for it, so no app can make it vibrate (an Xbox
+     * pad over Bluetooth on a Fire TV Stick, which rumbles on a TV with a newer kernel).
      */
-    fun unsupported(controller: String): String =
-        "This streaming device doesn't support rumble features on $controller"
+    fun unsupported(controller: String, client: ClientKind): String =
+        "This ${client.noun} doesn't support rumble features on $controller"
 
     /** The pulses for [port] (0-3): its player number. A pad on no player pulses once. */
     fun pulses(port: Int?): Int = (port ?: 0).coerceIn(0, Protocol.MAX_PORTS - 1) + 1

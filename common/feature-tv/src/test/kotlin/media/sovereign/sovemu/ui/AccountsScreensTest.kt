@@ -119,7 +119,7 @@ class AccountsScreensTest {
         rule.waitForIdle()
         rule.onNodeWithText("Remove http://other?").assertExists()
         rule.onNodeWithText(
-            "Everyone signed in to it on this device will be signed out: ben.",
+            "Everyone signed in to it on this TV will be signed out: ben.",
         ).assertExists()
         rule.onNodeWithText(KnownServers.CANCEL).assertIsFocused()
         assertEquals(emptyList<String>(), removed)

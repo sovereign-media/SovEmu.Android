@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.test.core.app.ApplicationProvider
 import media.sovereign.sovemu.Settings
 import media.sovereign.sovemu.SovEmuApi
+import media.sovereign.sovemu.core.ClientKind
 import media.sovereign.sovemu.core.PairingText
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,7 +35,10 @@ class LoginScreenTest {
     private fun show() = rule.setContent {
         val settings = Settings(ApplicationProvider.getApplicationContext())
         TestApp {
-            LoginScreen(LoginViewModel(false, SovEmuApi(settings), settings), onSignedIn = {})
+            LoginScreen(
+                LoginViewModel(false, SovEmuApi(settings, ClientKind.TV), settings),
+                onSignedIn = {},
+            )
         }
     }
 
@@ -85,7 +89,10 @@ class LoginScreenTest {
         )
         rule.setContent {
             TestApp {
-                LoginScreen(LoginViewModel(false, SovEmuApi(settings), settings), onSignedIn = {})
+                LoginScreen(
+                    LoginViewModel(false, SovEmuApi(settings, ClientKind.TV), settings),
+                    onSignedIn = {},
+                )
             }
         }
     }

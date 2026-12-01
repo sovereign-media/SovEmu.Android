@@ -25,7 +25,7 @@ class LatencyCheckTest {
         assertEquals(8.0, result.typicalMs, 0.01)
         assertEquals(8, result.worstMs)
         assertEquals(LatencyCheck.Verdict.Good, result.verdict)
-        assertEquals("Good: a report about every 8 ms.", result.summary)
+        assertEquals("Good: a report about every 8 ms.", result.summary(ClientKind.TV))
         assertEquals("Longest gap 8 ms · reaching the app 2 ms · 101 reports.", result.detail)
     }
 
@@ -34,8 +34,10 @@ class LatencyCheckTest {
         assertEquals(LatencyCheck.Verdict.Ok, check(*LongArray(60) { 15 }).result()!!.verdict)
         val slow = check(*LongArray(60) { 30 }).result()!!
         assertEquals(LatencyCheck.Verdict.Slow, slow.verdict)
-        assertTrue(slow.summary.startsWith("Slow: a report only about every 30 ms. "))
-        assertTrue(slow.summary.contains("USB receiver"))
+        val summary = slow.summary(ClientKind.TV)
+        assertTrue(summary.startsWith("Slow: a report only about every 30 ms. "))
+        assertTrue(summary.contains("USB receiver"))
+        assertTrue(summary.contains("a clear line of sight to this TV"))
     }
 
     @Test
@@ -76,8 +78,10 @@ class LatencyCheckTest {
 
     @Test
     fun `the help says the numbers are rough and that it needs an analog stick`() {
-        assertTrue(LatencyCheck.HELP.startsWith("Rough numbers."))
-        assertTrue(LatencyCheck.HELP.contains("needs an analog stick or trigger"))
-        assertTrue(LatencyCheck.HELP.contains("buttons and the D-pad only send when pressed"))
+        val help = LatencyCheck.help(ClientKind.Phone)
+        assertTrue(help.startsWith("Rough numbers."))
+        assertTrue(help.contains("sends its state to this phone,"))
+        assertTrue(help.contains("needs an analog stick or trigger"))
+        assertTrue(help.contains("Buttons and the D-pad only send when pressed"))
     }
 }

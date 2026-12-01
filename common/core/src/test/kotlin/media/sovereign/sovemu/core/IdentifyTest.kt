@@ -26,8 +26,8 @@ class IdentifyTest {
     @Test
     fun `a controller that cannot rumble here is named`() {
         assertEquals(
-            "This streaming device doesn't support rumble features on Xbox Wireless Controller",
-            Identify.unsupported("Xbox Wireless Controller"),
+            "This TV doesn't support rumble features on Xbox Wireless Controller",
+            Identify.unsupported("Xbox Wireless Controller", ClientKind.TV),
         )
     }
 

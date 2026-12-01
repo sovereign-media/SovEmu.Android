@@ -22,6 +22,7 @@ import media.sovereign.sovemu.core.BrowserSignInRequest
 import media.sovereign.sovemu.core.BrowserSignInText
 import media.sovereign.sovemu.core.Cheat
 import media.sovereign.sovemu.core.CheatService
+import media.sovereign.sovemu.core.ClientKind
 import media.sovereign.sovemu.core.CollectionChoice
 import media.sovereign.sovemu.core.CollectionService
 import media.sovereign.sovemu.core.ControllerMapping
@@ -236,6 +237,8 @@ class Settings @Inject constructor(@ApplicationContext context: Context) {
  */
 class SovEmuApi(
     private val settings: Settings,
+    /** Which client this is, as the app's text names it ([ClientKind.noun]). */
+    val clientKind: ClientKind,
     /** What this app calls its device on the server ([ClientEvents.deviceName]). */
     private val device: String = "SovEmu for Android",
 ) : CheatService,
@@ -264,6 +267,7 @@ class SovEmuApi(
         tokenClient,
         AccountStore(settings.keyValue, KeystoreSealer),
         server = { settings.serverUrl },
+        clientKind = clientKind,
     )
 
     /**
