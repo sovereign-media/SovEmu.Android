@@ -33,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -45,10 +44,10 @@ import media.sovereign.sovemu.core.AccountText
 import media.sovereign.sovemu.core.LaunchText
 import media.sovereign.sovemu.core.ProfileFacts
 
-// The TV's Account screen, after Sovereign's ten-foot Account (layout B): the identity column on
-// the left (avatar, name, role, the account's buttons), and beside it one panel, the facts on
-// Profile and the settings on Settings. Sizes are the ten-foot spec's at this app's 1280 dp
-// canvas (two thirds of its 1920 px).
+// The TV's Account screen, after Sovereign's ten-foot Account (layout B): on Profile, the identity
+// column on the left (avatar, name, role, the account's buttons) and the facts beside it; on
+// Settings, the settings panel alone. Either is centred in the space under the header. Sizes are
+// the ten-foot spec's at this app's 1280 dp canvas (two thirds of its 1920 px).
 
 /** Keys in the screen's [FocusMemory]: Back from what a control opened lands on it. */
 private fun tabKey(tab: AccountTab) = "account:tab:${tab.name}"
@@ -59,25 +58,22 @@ private const val SCREENSAVER = "account:screensaver"
 private const val CONTROLLERS = "account:controllers"
 private const val DISPLAY_FILTERS = "account:display-filters"
 
-/** Which control of a group last had the focus: read only when a key is pressed. */
-private class LastFocused {
-    var requester: FocusRequester? = null
-}
+/** The facts panel's widest, beside the identity column. */
+private val FACTS_WIDTH = 760.dp
 
-/** [requester], noted in [last] whenever it takes the focus. */
-private fun Modifier.notes(requester: FocusRequester, last: LastFocused): Modifier =
-    focusRequester(requester).onFocusChanged { if (it.isFocused) last.requester = requester }
+/** The settings panel's width, standing alone: a little narrower than the facts, for reading. */
+private val SETTINGS_WIDTH = 640.dp
 
 /**
  * The Account screen: *Account* on the wordmark's line with its *Profile* and *Settings* tabs,
- * the identity column, and the selected tab's panel. The tab and the focus are kept with the
- * screen, so Back from *Controllers* or *Display filters* lands on the row that opened it.
+ * then the selected tab's content, centred under them: the identity column and the facts on
+ * Profile, the settings panel alone on Settings. The tab and the focus are kept with the screen,
+ * so Back from *Controllers* or *Display filters* lands on the row that opened it.
  *
- * The D-pad: Down from the tabs enters the panel's side (the first identity button on Profile,
- * whose panel only reads; the first setting on Settings); Up from the top of either column goes
- * to the selected tab, never the nearest; Right from an identity button reaches the settings,
- * and Left from a setting returns to the identity button it left. Left from the identity column
- * goes to the dock.
+ * The D-pad: Down from the tabs enters the pane (the first identity button on Profile, whose
+ * facts only read; the first setting on Settings); Up from the top of the pane goes to the
+ * selected tab, never the nearest. Left from the pane's left edge (an identity button, or a
+ * setting) goes to the dock; Right from it stays, as nothing to its right takes the focus.
  */
 @Composable
 fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Modifier = Modifier) {
@@ -86,12 +82,12 @@ fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Mod
     val dock = LocalDockFocus.current
     val selectedTab = remember { FocusRequester() }
     val changeUser = remember { FocusRequester() }
-    val signOut = remember { FocusRequester() }
     val firstSetting = remember { FocusRequester() }
-    val lastIdentity = remember { LastFocused() }
-    val lastSetting = remember { LastFocused() }
-    // Right from the identity column: the settings, where it left them, on Settings only.
-    val toSettings = { lastSetting.requester ?: firstSetting }
+    // The pane's left edge: Left goes to the dock (stays without one); Right finds nothing.
+    val edge = Modifier.focusProperties {
+        left = dock ?: FocusRequester.Cancel
+        right = FocusRequester.Cancel
+    }
 
     Column(modifier.fillMaxSize().padding(horizontal = 32.dp)) {
         val brandLine = LocalBrandLine.current
@@ -133,65 +129,49 @@ fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Mod
                 }
             }
         }
-        Row(Modifier.fillMaxSize().padding(top = 24.dp, bottom = 24.dp)) {
-            IdentityColumn(
-                profile,
-                Modifier.width(304.dp),
-            ) {
-                IdentityButton(
-                    LaunchText.CHANGE_USER_OR_SERVER,
-                    Lucide.ArrowLeftRight,
-                    onClick = nav.accounts,
-                    modifier = Modifier
-                        .focusProperties {
-                            up = selectedTab
-                            if (dock != null) left = dock
-                            right = if (tab == AccountTab.Settings) {
-                                toSettings()
-                            } else {
-                                FocusRequester.Cancel
-                            }
-                        }
-                        .notes(changeUser, lastIdentity)
-                        .remembersFocus(memory, CHANGE_USER),
-                )
-                IdentityButton(
-                    AccountText.SIGN_OUT,
-                    Lucide.LogOut,
-                    onClick = nav.signOut,
-                    danger = true,
-                    modifier = Modifier
-                        .focusProperties {
-                            down = FocusRequester.Cancel
-                            if (dock != null) left = dock
-                            right = if (tab == AccountTab.Settings) {
-                                toSettings()
-                            } else {
-                                FocusRequester.Cancel
-                            }
-                        }
-                        .notes(signOut, lastIdentity)
-                        .remembersFocus(memory, SIGN_OUT),
-                )
-            }
-            Spacer(Modifier.width(32.dp))
-            val panel = Modifier.weight(1f).widthIn(max = 760.dp)
+        Box(
+            Modifier.fillMaxSize().padding(vertical = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             when (tab) {
-                AccountTab.Profile -> FactsPanel(profile, uptime, panel)
-
-                AccountTab.Settings -> SettingsPanel(panel) {
-                    val settingLeft = Modifier.focusProperties {
-                        left = lastIdentity.requester ?: changeUser
-                        right = FocusRequester.Cancel
+                AccountTab.Profile -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    IdentityColumn(profile, Modifier.width(304.dp)) {
+                        IdentityButton(
+                            LaunchText.CHANGE_USER_OR_SERVER,
+                            Lucide.ArrowLeftRight,
+                            onClick = nav.accounts,
+                            modifier = edge
+                                .focusProperties { up = selectedTab }
+                                .focusRequester(changeUser)
+                                .remembersFocus(memory, CHANGE_USER),
+                        )
+                        IdentityButton(
+                            AccountText.SIGN_OUT,
+                            Lucide.LogOut,
+                            onClick = nav.signOut,
+                            danger = true,
+                            modifier = edge
+                                .focusProperties { down = FocusRequester.Cancel }
+                                .remembersFocus(memory, SIGN_OUT),
+                        )
                     }
+                    Spacer(Modifier.width(32.dp))
+                    FactsPanel(
+                        profile,
+                        uptime,
+                        Modifier.weight(1f, fill = false).widthIn(max = FACTS_WIDTH),
+                    )
+                }
+
+                AccountTab.Settings -> SettingsPanel(Modifier.width(SETTINGS_WIDTH)) {
                     SettingRow(
                         Lucide.Music,
                         AccountText.MUSIC,
                         AccountText.MUSIC_HINT,
                         onClick = nav.toggleMusic,
-                        modifier = settingLeft
+                        modifier = edge
                             .focusProperties { up = selectedTab }
-                            .notes(firstSetting, lastSetting)
+                            .focusRequester(firstSetting)
                             .remembersFocus(memory, MUSIC),
                     ) { Switch(nav.music()) }
                     SettingRow(
@@ -199,27 +179,22 @@ fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Mod
                         AccountText.SCREENSAVER,
                         AccountText.SCREENSAVER_HINT,
                         onClick = nav.nextScreensaver,
-                        modifier = settingLeft
-                            .notes(remember { FocusRequester() }, lastSetting)
-                            .remembersFocus(memory, SCREENSAVER),
+                        modifier = edge.remembersFocus(memory, SCREENSAVER),
                     ) { ValueChip(AccountText.screensaver(nav.screensaver())) }
                     SettingRow(
                         Lucide.Gamepad2,
                         AccountText.CONTROLLERS,
                         AccountText.CONTROLLERS_HINT,
                         onClick = nav.controllers,
-                        modifier = settingLeft
-                            .notes(remember { FocusRequester() }, lastSetting)
-                            .remembersFocus(memory, CONTROLLERS),
+                        modifier = edge.remembersFocus(memory, CONTROLLERS),
                     ) { Chevron() }
                     SettingRow(
                         Lucide.Monitor,
                         AccountText.DISPLAY_FILTERS,
                         AccountText.DISPLAY_FILTERS_HINT,
                         onClick = nav.displayFilters,
-                        modifier = settingLeft
+                        modifier = edge
                             .focusProperties { down = FocusRequester.Cancel }
-                            .notes(remember { FocusRequester() }, lastSetting)
                             .remembersFocus(memory, DISPLAY_FILTERS),
                     ) { Chevron() }
                 }
@@ -239,7 +214,7 @@ private fun IdentityColumn(
     buttons: @Composable () -> Unit,
 ) {
     Column(
-        modifier.padding(top = 24.dp),
+        modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val name = profile.username
