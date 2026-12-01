@@ -724,7 +724,8 @@ internal fun GameCard(
                         )
                     }
                     Art(
-                        game.imageSmall ?: game.thumb,
+                        // Landscape suits a screenshot; a portrait card is box-art shaped.
+                        if (wide) game.imageSmall ?: game.thumb else game.thumb ?: game.imageSmall,
                         Modifier.fillMaxSize(),
                         scale = if (wide) ContentScale.Crop else ContentScale.Fit,
                         onLoaded = { if (wide) covered = it },
