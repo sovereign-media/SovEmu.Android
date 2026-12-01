@@ -47,6 +47,7 @@ import media.sovereign.sovemu.core.MenuTrack
 import media.sovereign.sovemu.core.OAuthException
 import media.sovereign.sovemu.core.PadLayout
 import media.sovereign.sovemu.core.SaveSlot
+import media.sovereign.sovemu.core.SearchGroup
 import media.sovereign.sovemu.core.ServerService
 import media.sovereign.sovemu.core.Session
 import media.sovereign.sovemu.core.SessionInfo
@@ -83,7 +84,7 @@ import media.sovereign.sovemu.core.graphql.ResetControllerMappingMutation
 import media.sovereign.sovemu.core.graphql.SaveControllerMappingMutation
 import media.sovereign.sovemu.core.graphql.SaveStateMutation
 import media.sovereign.sovemu.core.graphql.SavesQuery
-import media.sovereign.sovemu.core.graphql.SearchQuery
+import media.sovereign.sovemu.core.graphql.SearchBySystemQuery
 import media.sovereign.sovemu.core.graphql.SessionOfferMutation
 import media.sovereign.sovemu.core.graphql.SetCheatEnabledMutation
 import media.sovereign.sovemu.core.graphql.SetDiscMutation
@@ -105,6 +106,7 @@ import media.sovereign.sovemu.core.iceServers
 import media.sovereign.sovemu.core.message
 import media.sovereign.sovemu.core.orThrow
 import media.sovereign.sovemu.core.toControls
+import media.sovereign.sovemu.core.toGroups
 import media.sovereign.sovemu.core.toInput
 import media.sovereign.sovemu.core.toMapping
 import media.sovereign.sovemu.core.toStartStatus
@@ -456,9 +458,12 @@ class SovEmuApi(
         )
     }
 
-    /** Games from every system matching every word of [text], best first (at most 48). */
-    suspend fun search(text: String): List<Game> =
-        query(SearchQuery(text)).search.map { it.gameFields }
+    /**
+     * Games matching every word of [text], a group per system: the system with the best match
+     * first, each with its best 20 games.
+     */
+    suspend fun searchBySystem(text: String): List<SearchGroup> =
+        query(SearchBySystemQuery(text)).toGroups()
 
     /** The artwork to frame a game's picture with, if its system has any. */
     suspend fun decoration(gameId: Int): GameDecoration? =

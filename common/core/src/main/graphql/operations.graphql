@@ -196,9 +196,12 @@ query Home {
   }
 }
 
-query Search($text: String!) {
-  search(text: $text) {
-    ...GameFields
+query SearchBySystem($text: String!) {
+  searchBySystem(text: $text) {
+    system
+    games {
+      ...GameFields
+    }
   }
 }
 
