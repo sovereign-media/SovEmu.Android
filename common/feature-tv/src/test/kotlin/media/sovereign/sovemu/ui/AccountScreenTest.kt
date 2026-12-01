@@ -1,17 +1,26 @@
 package media.sovereign.sovemu.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -26,8 +35,8 @@ import org.robolectric.annotation.Config
 
 /**
  * The TV's Account screen and the D-pad: into a pane from the tabs, back up to the selected tab
- * (never the nearest), across between the identity buttons and the settings, and back on the
- * row that opened *Controllers*.
+ * (never the nearest), Left off the pane's edge to the dock (the identity buttons on Profile, the
+ * settings, which stand alone, on Settings), and back on the row that opened *Controllers*.
  */
 @Config(qualifiers = "w1280dp-h720dp")
 @RunWith(RobolectricTestRunner::class)
@@ -66,14 +75,23 @@ class AccountScreenTest {
         zone = ZoneOffset.UTC,
     )
 
-    private fun show() = rule.setContent {
+    /** Shows the screen, with a stand-in for the dock on its left unless [withDock] is false. */
+    private fun show(withDock: Boolean = true) = rule.setContent {
         TestApp {
+            val dock = remember { FocusRequester() }
             // As Navigation 3 keeps an entry's saved state while another is over it.
             val saved = rememberSaveableStateHolder()
-            if (showing) {
-                saved.SaveableStateProvider("account") { AccountScreen(profile, "…", nav) }
-            } else {
-                Text("Controllers screen")
+            Row {
+                if (withDock) Text("Dock", Modifier.focusRequester(dock).focusable())
+                CompositionLocalProvider(LocalDockFocus provides dock.takeIf { withDock }) {
+                    if (showing) {
+                        saved.SaveableStateProvider("account") {
+                            AccountScreen(profile, "…", nav)
+                        }
+                    } else {
+                        Text("Controllers screen")
+                    }
+                }
             }
         }
     }
@@ -139,29 +157,58 @@ class AccountScreenTest {
     }
 
     @Test
-    fun leftAndRightBetweenTheIdentityButtonsAndTheSettings() {
+    fun profileRightFromTheIdentityButtonsStaysAndLeftIsTheDock() {
+        show()
+        rule.waitForIdle()
+        press("Down")
+        assertFocused("Change user or server")
+        // The facts only read: Right finds nothing and stays.
+        press("Right")
+        assertFocused("Change user or server")
+        press("Down", "Right")
+        assertFocused("Sign out")
+        press("Left")
+        assertFocused("Dock")
+    }
+
+    @Test
+    fun settingsStandAloneAndLeftIsTheDock() {
         show()
         rule.waitForIdle()
         openSettings()
+        // No identity column on Settings.
+        rule.onAllNodesWithText("Change user or server").assertCountEquals(0)
+        rule.onAllNodesWithText("Sign out").assertCountEquals(0)
         press("Down")
         assertFocused("Music")
-        press("Left")
-        assertFocused("Change user or server")
-        press("Down")
-        assertFocused("Sign out")
-        // Right returns to the setting it left, Left to the button it left.
         press("Right")
         assertFocused("Music")
         press("Down")
         assertFocused("Screensaver")
         press("Left")
-        assertFocused("Sign out")
-        press("Right")
-        assertFocused("Screensaver")
-        // A on Music switches it; the row keeps the focus.
-        press("Up", "Enter")
+        assertFocused("Dock")
+    }
+
+    /** A on Music switches it; the row keeps the focus. */
+    @Test
+    fun aSwitchesMusicAndKeepsTheRow() {
+        show()
+        rule.waitForIdle()
+        openSettings()
+        press("Down", "Enter")
         assertEquals(false, music)
         assertFocused("Music")
+    }
+
+    @Test
+    fun withNoDockLeftFromASettingStays() {
+        show(withDock = false)
+        rule.waitForIdle()
+        openSettings()
+        press("Down", "Down")
+        assertFocused("Screensaver")
+        press("Left")
+        assertFocused("Screensaver")
     }
 
     @Test
