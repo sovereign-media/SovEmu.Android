@@ -2347,7 +2347,7 @@ type Mutation {
 	changeEmulatorSettings(system: ID!, changes: [SettingChange!]!): EmulatorSettings!
 	"""
 	Admins: how many frames a system's pictures run ahead of its games (0: off), or with no
-	`frames` back to SovEmu's default (1 frame on the systems that support it). Applies to the next game started. Refused while
+	`frames` back to SovEmu's default (off). Applies to the next game started. Refused while
 	`SovEmu__Systems__<id>__RunAhead` sets it.
 	"""
 	setRunAhead(system: ID!, frames: Int): EmulatorSettings!
@@ -2789,6 +2789,12 @@ type Query {
 	"""
 	search(text: String!, limit: Int): [Game!]!
 	"""
+	The same matches as `search`, a group per system for a search page's rows: each the
+	system's best `perSystem` (default 20, up to 50), best first, and the systems in the
+	order of their best match. No group for a system with no match; none for a blank query.
+	"""
+	searchBySystem(text: String!, perSystem: Int): [SearchGroup!]!
+	"""
 	This user's collections, by name.
 	"""
 	collections: [Collection!]!
@@ -3111,6 +3117,20 @@ type ScanReport {
 	found: Int!
 	added: Int!
 	removed: Int!
+}
+
+"""
+One system's games in `searchBySystem`.
+"""
+type SearchGroup {
+	"""
+	The system's id (`nes`), as `Game.system`.
+	"""
+	system: String!
+	"""
+	Its matching games, best first.
+	"""
+	games: [Game!]!
 }
 
 """

@@ -12,7 +12,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class GameSearchTest {
     private val asked = mutableListOf<String>()
-    private val none: suspend (String) -> List<Game> = {
+    private val none: suspend (String) -> List<SearchGroup> = {
         asked += it
         emptyList()
     }
@@ -49,5 +49,13 @@ class GameSearchTest {
         search.query("metroid")
         advanceUntilIdle()
         assertEquals(SearchResults.Failed("the server is busy"), search.results.value)
+    }
+
+    @Test
+    fun aRowIsTitledWithItsSystemsName() {
+        val systems = mapOf("snes" to system("snes").copy(name = "Super Nintendo"))
+        assertEquals("Super Nintendo", SearchGroup("snes", emptyList()).title(systems))
+        // A system the list does not have (yet): its id, as its short name would be.
+        assertEquals("PCE", SearchGroup("pce", emptyList()).title(systems))
     }
 }

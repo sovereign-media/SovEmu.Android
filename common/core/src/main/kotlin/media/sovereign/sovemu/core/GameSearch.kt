@@ -7,10 +7,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import media.sovereign.sovemu.core.graphql.SearchBySystemQuery
 
-/** What a search across every system answered. */
+/** One system's matching games, best first: a row of the search page. */
+data class SearchGroup(val system: String, val games: List<Game>) {
+    /** The row's title: the system's name, or its id upper-cased if it is not in [systems]. */
+    fun title(systems: Map<String, SystemSummary>): String =
+        systems[system]?.name ?: system.uppercase()
+}
+
+/** The server's groups as it sends them: the system with the best match first. */
+fun SearchBySystemQuery.Data.toGroups(): List<SearchGroup> =
+    searchBySystem.map { g -> SearchGroup(g.system, g.games.map { it.gameFields }) }
+
+/** What a search across every system answered: a group per system with a match. */
 sealed interface SearchResults {
-    data class Found(val games: List<Game>) : SearchResults
+    data class Found(val groups: List<SearchGroup>) : SearchResults
     data class Failed(val message: String) : SearchResults
 }
 
@@ -20,7 +32,7 @@ sealed interface SearchResults {
  * [results] is null for an empty query (or before its answer).
  */
 class GameSearch(
-    private val search: suspend (String) -> List<Game>,
+    private val search: suspend (String) -> List<SearchGroup>,
     private val scope: CoroutineScope,
     private val delayMs: Long = DELAY_MS,
 ) {

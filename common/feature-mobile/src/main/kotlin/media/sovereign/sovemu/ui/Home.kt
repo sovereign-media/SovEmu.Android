@@ -654,15 +654,19 @@ private fun Dot(current: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** A titled, horizontally scrolling row; focus comes back to the card it left from. */
+/**
+ * A titled, horizontally scrolling row; focus comes back to the card it left from. Home's rows,
+ * and Search's (a row per system).
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HomeRow(
+internal fun HomeRow(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
-    Column {
+    Column(modifier) {
         SectionTitle(title, icon, Modifier.padding(horizontal = 32.dp).padding(bottom = 4.dp))
         LazyRow(
             Modifier.fillMaxWidth().focusRestorer(),

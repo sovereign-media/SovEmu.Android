@@ -173,7 +173,7 @@ private class GamePanelLoader(
 /** Search, as Sovereign.Android's `SearchViewModel`: the latest query, after a pause in typing. */
 @HiltViewModel
 class SearchViewModel @Inject constructor(api: SovEmuApi) : ViewModel() {
-    private val search = GameSearch(api::search, viewModelScope)
+    private val search = GameSearch(api::searchBySystem, viewModelScope)
     val results: StateFlow<SearchResults?> = search.results
 
     fun query(text: String) = search.query(text)

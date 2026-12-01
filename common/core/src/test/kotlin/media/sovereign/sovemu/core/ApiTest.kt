@@ -8,6 +8,7 @@ import com.apollographql.apollo.exception.ApolloHttpException
 import com.benasher44.uuid.uuid4
 import media.sovereign.sovemu.core.graphql.ControlsQuery
 import media.sovereign.sovemu.core.graphql.HomeQuery
+import media.sovereign.sovemu.core.graphql.SearchBySystemQuery
 import media.sovereign.sovemu.core.graphql.StopSessionMutation
 import media.sovereign.sovemu.core.graphql.SystemGamesQuery
 import media.sovereign.sovemu.core.graphql.fragment.MappingFields
@@ -69,6 +70,30 @@ class ApiTest {
         assertTrue(featured.favourite)
         assertEquals("Translation", featured.release)
         assertEquals("Co-op", data.collections.single().name)
+    }
+
+    @Test
+    fun searchGroupsKeepTheServersOrder() {
+        fun game(id: Int, system: String, title: String) = """{"__typename":"Game","id":$id,
+            "system":"$system","title":"$title","fileTitle":null,"tags":[],"path":"$system/$id",
+            "size":1.0,"lastPlayedAt":null,"playCount":0,"image":null,"thumb":null,"video":null,
+            "description":null,"releaseDate":null,"developer":null,"publisher":null,"genre":null,
+            "genres":[],"players":null,"rating":null,"esrb":null,"modes":[],"series":[],
+            "themes":[],"discs":1,"partKind":null,"favourite":false,"release":null,"patch":null,
+            "autoSave":null}"""
+        // The system with the best match first, each system's games best first.
+        val text = """{"data":{"searchBySystem":[
+            {"__typename":"SearchGroup","system":"snes","games":[${game(
+            3,
+            "snes",
+            "Super Metroid",
+        )},
+              ${game(4, "snes", "Metroid Fusion SNES")}]},
+            {"__typename":"SearchGroup","system":"nes","games":[${game(1, "nes", "Metroid")}]}]}}"""
+        val groups = SearchBySystemQuery("metroid").parseResponse(json(text)).orThrow().toGroups()
+        assertEquals(listOf("snes", "nes"), groups.map { it.system })
+        assertEquals(listOf(3, 4), groups[0].games.map { it.id })
+        assertEquals("Metroid", groups[1].games.single().title)
     }
 
     @Test
