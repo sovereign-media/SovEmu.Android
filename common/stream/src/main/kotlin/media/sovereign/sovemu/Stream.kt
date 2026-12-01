@@ -171,10 +171,11 @@ object WebRtc {
 }
 
 /**
- * The most audio packets the jitter buffer may hold: 150 ms at the server's 10 ms a packet,
- * which holds the buffer's own target to about 110 ms.
+ * The most audio packets the jitter buffer may hold. The server sends each emulated frame's
+ * sound as one packet (about 17 ms at 60 fps), so 6 is about 100 ms, which holds the buffer's own
+ * target to about 75 ms (three quarters of it). An older server's 10 ms packets make it 60 ms.
  */
-private const val AUDIO_BUFFER_MAX_PACKETS = 15
+private const val AUDIO_BUFFER_MAX_PACKETS = 6
 
 /**
  * A connection to one game session: receive-only video and audio, plus the unordered,

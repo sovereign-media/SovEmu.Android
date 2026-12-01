@@ -144,8 +144,8 @@ checkout this is a submodule of, and the build tells you which operations no lon
   decoder named as software (`c2.amlogic.vp8.decoder.sw`) is left as it is, and is reported to
   the server as software whatever the device calls it.
 - **Sound close to the picture** (automatic): the game's sound plays as game audio, in stereo,
-  on Android's low-latency output; its jitter buffer may hold at most 15 packets (150 ms) and
-  drains quickly after a hiccup. With the library's defaults (a voice call's: mono, and a buffer
+  on Android's low-latency output; its jitter buffer may hold at most 6 packets (about 100 ms
+  with the server's one packet a frame) and drains quickly after a hiccup. With the library's defaults (a voice call's: mono, and a buffer
   free to grow) sound ran 175 to 390 ms behind the picture on a Mi TV and a Fire TV Stick; with
   these, about 90 to 100 ms on the stick.
 - **Inputs as they happen:** a press is sent when it changes, not at the next look (every 4 ms).
