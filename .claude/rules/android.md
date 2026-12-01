@@ -75,7 +75,7 @@ A module depends only on those below it; the graph is in `settings.gradle.kts`.
 - **The account screens** (`ui/Launch.kt`, `ui/Accounts.kt`) are Sovereign's: *Who's watching?*
   (a tile per account here, `Add user`, *Change server*), *Choose a server* (remove asks first,
   naming who it signs out) and the sign-in form, one stack shown whenever nobody is active, and
-  pushed over the app by the account menu's *Change user or server*. The picker returns after an
+  pushed over the app by the Account screen's *Change user or server*. The picker returns after an
   hour in the background with two or more accounts (`IdlePicker`), never over a game. Their
   choices live in `:common:core` (`ServerChooser`, `pickerFocusMoves`), tested on the JVM.
 - **Connecting is Sovereign's** (`Connection.kt`): a bare address is asked over https first, then
@@ -107,7 +107,7 @@ A module depends only on those below it; the graph is in `settings.gradle.kts`.
   it is believed, and every failure says the app's own sentence (`BrowserSignInText`), never an
   `error_description`. *Add user* asks the server's page who is signing in (`prompt=login`). A
   stored account remembers its client (`StoredAccount.clientId`): refresh and sign-out use it.
-  *Sign in a TV* (account menu, not on a TV) approves a TV's code with the `approveDeviceCode`
+  *Sign in a TV* (Account screen, not on a TV) approves a TV's code with the `approveDeviceCode`
   mutation; its field keeps the text as typed (rewriting it as it is typed drops keystrokes).
 - **Sign-in on a TV follows Sovereign's TVs**: *Sign in with your phone* (the device grant: a code
   and its QR code, approved at the server's `/device` page, polled at the server's `interval`,

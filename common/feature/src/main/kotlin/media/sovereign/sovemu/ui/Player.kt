@@ -353,7 +353,7 @@ fun PlayerScreen(
         val sampler = StatsSampler()
         var loggedMatch: FrameLatency.Match? = null
         var audioTick = 0
-        val client = ClientEvents.clientName(context)
+        val client = model.clientName
         // Counted again from each new connection, as the web does; a long wait adds a hint.
         val since = SystemClock.uptimeMillis()
         var lastFrames = renderer.frames

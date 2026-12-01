@@ -9,6 +9,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import media.sovereign.sovemu.core.ClientInfo
 import media.sovereign.sovemu.core.ClientKind
+import media.sovereign.sovemu.mobile.BuildConfig
 
 /**
  * Which app this is: the only thing that knows which surface this build is. A phone or a tablet
@@ -19,6 +20,9 @@ import media.sovereign.sovemu.core.ClientKind
 object ClientInfoModule {
     @Provides
     @Singleton
-    fun provideClientInfo(@ApplicationContext context: Context): ClientInfo =
-        ClientInfo(ClientKind.handheld(context.resources.configuration.smallestScreenWidthDp))
+    fun provideClientInfo(@ApplicationContext context: Context): ClientInfo = ClientInfo(
+        ClientKind.handheld(context.resources.configuration.smallestScreenWidthDp),
+        BuildConfig.VERSION_NAME,
+        BuildConfig.GIT_SHA,
+    )
 }

@@ -11,6 +11,8 @@ import media.sovereign.sovemu.Route
 import media.sovereign.sovemu.Shell
 import media.sovereign.sovemu.Surface
 import media.sovereign.sovemu.sharedRoutes
+import media.sovereign.sovemu.ui.AccountScreen
+import media.sovereign.sovemu.ui.AccountViewModel
 import media.sovereign.sovemu.ui.HomeScreen
 import media.sovereign.sovemu.ui.HomeViewModel
 import media.sovereign.sovemu.ui.LaunchPage
@@ -46,6 +48,14 @@ object TvSurface : Surface {
                 fromAccount = true,
                 onReturn = pop,
             )
+        }
+        entry<Route.Account>({ it.key }) {
+            NavFrame(Section.Account, nav, user, systems) {
+                val account = hiltViewModel<AccountViewModel>()
+                val profile by account.profile.collectAsStateWithLifecycle()
+                val uptime by account.uptime.collectAsStateWithLifecycle()
+                AccountScreen(profile, uptime, nav)
+            }
         }
         entry<Route.Home>({ it.key }) {
             NavFrame(Section.Home, nav, user, systems, underNav = true) {

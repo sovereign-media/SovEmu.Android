@@ -473,4 +473,28 @@ object Lucide {
             "M13 14.5l4-4 4 4",
         )
     }
+
+    val ArrowLeftRight: ImageVector by lazy {
+        icon("M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4")
+    }
+
+    val Globe: ImageVector by lazy {
+        icon(
+            "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+            "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20",
+            "M2 12h20",
+        )
+    }
+
+    val Timer: ImageVector by lazy {
+        icon("M10 2h4", "M12 14l3-3", "M4 14a8 8 0 1 0 16 0a8 8 0 1 0 -16 0")
+    }
+
+    val CircleUser: ImageVector by lazy {
+        icon(
+            "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+            "M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+            "M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662",
+        )
+    }
 }

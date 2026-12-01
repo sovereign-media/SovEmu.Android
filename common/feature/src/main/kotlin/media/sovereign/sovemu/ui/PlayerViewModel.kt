@@ -29,6 +29,7 @@ import media.sovereign.sovemu.Store
 import media.sovereign.sovemu.Stream
 import media.sovereign.sovemu.core.AUTO_SLOT
 import media.sovereign.sovemu.core.CheatsModel
+import media.sovereign.sovemu.core.ClientInfo
 import media.sovereign.sovemu.core.ControllerMapping
 import media.sovereign.sovemu.core.ControllerSettingsModel
 import media.sovereign.sovemu.core.DisplayFilter
@@ -64,8 +65,12 @@ class PlayerViewModel @AssistedInject constructor(
     private val api: SovEmuApi,
     private val sessions: Sessions,
     private val store: Store,
+    clientInfo: ClientInfo,
 ) : ViewModel() {
     private val startId = newStartId()
+
+    /** This app, as its stream and its client events name it ([ClientEvents.clientName]). */
+    val clientName: String = ClientEvents.clientName(clientInfo)
 
     /**
      * The save the start itself continues from, when it was chosen before the game started
@@ -249,7 +254,7 @@ class PlayerViewModel @AssistedInject constructor(
             Stream(
                 context,
                 api,
-                ClientEvents.clientName(context),
+                clientName,
                 servers,
                 controller,
                 video,

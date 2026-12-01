@@ -60,7 +60,7 @@ import media.sovereign.sovemu.core.badge
 import media.sovereign.sovemu.core.groupByMaker
 
 /** Which section a screen belongs to, lit in the navigation. */
-enum class Section { Home, Search, Systems }
+enum class Section { Home, Search, Systems, Account }
 
 /** Where the navigation can go. */
 class Nav(
@@ -77,6 +77,8 @@ class Nav(
     val screensaver: () -> Int,
     val nextScreensaver: () -> Unit,
     val signOut: () -> Unit,
+    /** The Account screen: the profile and the settings, from the avatar's entry. */
+    val account: () -> Unit = {},
     /** *Sign in a TV*: approve a TV's code with this sign-in (phones and tablets). */
     val signInTv: () -> Unit = {},
     /** *Change user or server*: *Who's watching?*, with *Choose a server* one step on. */

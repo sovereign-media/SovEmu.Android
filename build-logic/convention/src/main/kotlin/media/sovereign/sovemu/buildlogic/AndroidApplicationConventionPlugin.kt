@@ -15,6 +15,13 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             android.defaultConfig.targetSdk = SovEmuSdk.TARGET
             android.defaultConfig.versionCode = 1
             android.defaultConfig.versionName = "0.1.0"
+            // The commit, for the Account screen's App version (BuildProvenance).
+            android.buildFeatures.buildConfig = true
+            android.defaultConfig.buildConfigField(
+                "String",
+                "GIT_SHA",
+                "\"${BuildProvenance.gitSha(this)}\"",
+            )
 
             // Native code (WebRTC's, ~12 MB an ABI) only for 64-bit ARM and the x86_64
             // emulator, so a debug build merges and packages two ABIs rather than four.

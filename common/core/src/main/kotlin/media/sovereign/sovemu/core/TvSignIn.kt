@@ -7,7 +7,7 @@ package media.sovereign.sovemu.core
  * half: the words, the code's formatting, and what each answer means.
  */
 object TvSignIn {
-    /** The account menu's entry, and the screen's title. */
+    /** The Account screen's entry, and the screen's title. */
     const val TITLE = "Sign in a TV"
     const val INTRO = "Enter the code your TV is showing."
     const val FIELD_LABEL = "TV code"

@@ -427,3 +427,24 @@ mutation SetDisplayFilter($system: ID!, $filter: DisplayFilter!) {
     filter
   }
 }
+
+# The Account screen: who is signed in, what they have played and saved, and the server's build.
+query Account {
+  me {
+    user {
+      username
+      role
+    }
+    joinedAt
+    gamesPlayed
+    starts
+    lastPlayedAt
+    saveBytes
+    saveFiles
+  }
+  buildInfo {
+    version
+    revision
+    startedAt
+  }
+}

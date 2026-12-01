@@ -195,7 +195,7 @@ class SignInTvViewModel @Inject constructor(
 }
 
 /**
- * The account menu's *Controllers* ([ControllerSettings]): the same settings as the in-game
+ * The Account screen's *Controllers* ([ControllerSettings]): the same settings as the in-game
  * menu's, outside a game, opened on the system last chosen here (kept in [Settings]), else the
  * first offered.
  */
@@ -222,7 +222,7 @@ class ControllerSettingsViewModel @Inject constructor(
 }
 
 /**
- * *Display filters*, from the account menu: this user's filter for each system, read as the
+ * *Display filters*, from the Account screen: this user's filter for each system, read as the
  * screen opens.
  */
 @HiltViewModel

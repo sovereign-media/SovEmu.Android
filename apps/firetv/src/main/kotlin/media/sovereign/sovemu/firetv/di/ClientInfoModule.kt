@@ -7,6 +7,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import media.sovereign.sovemu.core.ClientInfo
 import media.sovereign.sovemu.core.ClientKind
+import media.sovereign.sovemu.firetv.BuildConfig
 
 /** Which app this is: the only thing that knows which surface this build is. */
 @Module
@@ -14,5 +15,6 @@ import media.sovereign.sovemu.core.ClientKind
 object ClientInfoModule {
     @Provides
     @Singleton
-    fun provideClientInfo(): ClientInfo = ClientInfo(ClientKind.TV)
+    fun provideClientInfo(): ClientInfo =
+        ClientInfo(ClientKind.TV, BuildConfig.VERSION_NAME, BuildConfig.GIT_SHA)
 }

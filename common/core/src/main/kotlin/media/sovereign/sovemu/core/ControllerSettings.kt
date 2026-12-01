@@ -22,7 +22,7 @@ interface ControllerMappingService {
 
 /**
  * The controller settings for one system at a time, as both ways in show them: the in-game
- * menu's *Controllers*, opened on the game's system, and the account menu's, opened on the first
+ * menu's *Controllers*, opened on the game's system, and the Account screen's, opened on the first
  * system or the one last chosen. [select] another system and its mappings (this system's, and
  * every system's) and its controls (labels, the console's pad) load in its place; a choice made
  * while one was loading wins over it. [onChanged] hears every save and reset, so a game playing

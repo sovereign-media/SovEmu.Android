@@ -13,6 +13,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import media.sovereign.sovemu.core.AccountFacts
 import media.sovereign.sovemu.core.AccountStore
 import media.sovereign.sovemu.core.ApiException
 import media.sovereign.sovemu.core.BearerInterceptor
@@ -61,6 +62,7 @@ import media.sovereign.sovemu.core.TokenClient
 import media.sovereign.sovemu.core.Tokens
 import media.sovereign.sovemu.core.Viewer
 import media.sovereign.sovemu.core.bootstrap
+import media.sovereign.sovemu.core.graphql.AccountQuery
 import media.sovereign.sovemu.core.graphql.AddCheatMutation
 import media.sovereign.sovemu.core.graphql.ApproveDeviceCodeMutation
 import media.sovereign.sovemu.core.graphql.BackgroundQuery
@@ -106,6 +108,7 @@ import media.sovereign.sovemu.core.iceServers
 import media.sovereign.sovemu.core.message
 import media.sovereign.sovemu.core.orThrow
 import media.sovereign.sovemu.core.toControls
+import media.sovereign.sovemu.core.toFacts
 import media.sovereign.sovemu.core.toGroups
 import media.sovereign.sovemu.core.toInput
 import media.sovereign.sovemu.core.toMapping
@@ -430,6 +433,9 @@ class SovEmuApi(
      * does: the sign-in screen, the one account left, or the picker.
      */
     suspend fun signOut() = session.signOut()
+
+    /** The Account screen's facts: who is signed in, what they have played, the server's build. */
+    suspend fun account(): AccountFacts = query(AccountQuery()).toFacts()
     suspend fun iceServers(): List<IceServer> =
         iceServers(query(ClientConfigQuery()).clientConfig.iceServers)
     suspend fun systems(): List<SystemSummary> = query(SystemsQuery()).systems.map {

@@ -165,7 +165,7 @@ abstract class SovEmuActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.decorView.requestUnbufferedDispatch(InputDevice.SOURCE_JOYSTICK)
         }
-        ClientEvents.attach(this, api, lifecycleScope)
+        ClientEvents.attach(this, clientInfo, api, lifecycleScope)
         // WebRTC's factory and the device's decoders, ready before the first game asks.
         lifecycleScope.launch { WebRtc.warm(applicationContext) }
         controller.start(this)

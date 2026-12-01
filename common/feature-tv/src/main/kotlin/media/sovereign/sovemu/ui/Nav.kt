@@ -59,9 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import media.sovereign.sovemu.core.LaunchText
 import media.sovereign.sovemu.core.SystemSummary
-import media.sovereign.sovemu.core.TvSignIn
 import media.sovereign.sovemu.core.User
 import media.sovereign.sovemu.core.badge
 import media.sovereign.sovemu.core.groupByMaker
@@ -195,20 +193,19 @@ private fun Dock(
                 .padding(horizontal = 8.dp, vertical = 4.dp)
                 .background(Color.White.copy(alpha = 0.1f)),
         )
-        // Always there, user or not: signing out is the way to another server, so it must not
-        // wait for this one to answer.
+        // Always there, user or not: the Account screen holds Sign out, the way to another
+        // server, so it must not wait for this one to answer.
         val name = user?.username
-        AccountMenu(name, nav) { show ->
-            DockEntry(
-                Lucide.LogOut,
-                name ?: "Account",
-                false,
-                width,
-                open,
-                avatar = name?.let(::initials),
-                onClick = show,
-            )
-        }
+        DockEntry(
+            Lucide.CircleUser,
+            name ?: "Account",
+            section == Section.Account,
+            width,
+            open,
+            at(Section.Account),
+            avatar = name?.let(::initials),
+            onClick = nav.account,
+        )
     }
 }
 
@@ -309,64 +306,6 @@ private fun SystemsMenu(
                     }, trailing = s.badge() ?: s.gameCount.toString())
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun AccountMenu(
-    username: String?,
-    nav: Nav,
-    anchor: @Composable (show: () -> Unit) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        anchor { expanded = true }
-        Menu(expanded, { expanded = false }, username?.let { "Signed in as $it" } ?: "Signed in") {
-            MenuRow(
-                if (nav.music()) "Music: on" else "Music: off",
-                onClick = nav.toggleMusic,
-                leading = { LucideIcon(Lucide.Music, tint = Sov.Slate300, size = 16.dp) },
-            )
-            MenuRow(
-                nav.screensaver().let {
-                    if (it == 0) "Screensaver: off" else "Screensaver: after $it min"
-                },
-                onClick = nav.nextScreensaver,
-                leading = { LucideIcon(Lucide.Play, tint = Sov.Slate300, size = 16.dp) },
-            )
-            MenuRow(
-                "Controllers",
-                onClick = {
-                    expanded = false
-                    nav.controllers()
-                },
-                leading = { LucideIcon(Lucide.Gamepad2, tint = Sov.Slate300, size = 16.dp) },
-            )
-            MenuRow(
-                "Display filters",
-                onClick = {
-                    expanded = false
-                    nav.displayFilters()
-                },
-                leading = { LucideIcon(Lucide.Monitor, tint = Sov.Slate300, size = 16.dp) },
-            )
-            MenuRow(
-                LaunchText.CHANGE_USER_OR_SERVER,
-                onClick = {
-                    expanded = false
-                    nav.accounts()
-                },
-                leading = { LucideIcon(Lucide.Users, tint = Sov.Slate300, size = 16.dp) },
-            )
-            MenuRow(
-                "Sign out",
-                onClick = {
-                    expanded = false
-                    nav.signOut()
-                },
-                leading = { LucideIcon(Lucide.LogOut, tint = Sov.Slate300, size = 16.dp) },
-            )
         }
     }
 }
