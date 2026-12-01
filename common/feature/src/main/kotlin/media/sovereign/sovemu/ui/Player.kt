@@ -137,6 +137,7 @@ import media.sovereign.sovemu.core.networkRows
 import media.sovereign.sovemu.core.newStartId
 import media.sovereign.sovemu.core.pipelineRows
 import media.sovereign.sovemu.core.qualityNotice
+import media.sovereign.sovemu.core.shotAspect
 import media.sovereign.sovemu.core.slotRows
 import media.sovereign.sovemu.core.starsText
 import media.sovereign.sovemu.core.streamInfo
@@ -844,13 +845,18 @@ private fun SlotItem(row: SlotRow, modifier: Modifier = Modifier, onClick: () ->
         Box(
             Modifier
                 .height(56.dp)
-                .aspectRatio(4 / 3f)
+                // The shot's own shape, as the player shows the game.
+                .aspectRatio(shotAspect(row.save?.screenshotAspect))
                 .clip(RoundedCornerShape(6.dp))
                 .background(Color.Black)
                 .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            row.save?.screenshotUrl?.let { Screenshot(it, Modifier.fillMaxSize()) }
+            row.save?.let { save ->
+                save.screenshotUrl?.let {
+                    Screenshot(it, save.screenshotAspect, Modifier.fillMaxSize())
+                }
+            }
         }
         Column(Modifier.weight(1f)) {
             Text(row.label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

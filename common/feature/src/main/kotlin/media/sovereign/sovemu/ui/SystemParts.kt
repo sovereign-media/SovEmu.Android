@@ -62,6 +62,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -103,6 +104,7 @@ import media.sovereign.sovemu.core.jumpTo
 import media.sovereign.sovemu.core.letterOf
 import media.sovereign.sovemu.core.maxPlayers
 import media.sovereign.sovemu.core.nextPatch
+import media.sovereign.sovemu.core.shotAspect
 import media.sovereign.sovemu.core.starsText
 import media.sovereign.sovemu.core.year
 
@@ -176,7 +178,11 @@ fun CoverCard(
     val shape = RoundedCornerShape(12.dp)
     // The card takes the shape of the system's boxes; art of another shape is shown whole.
     val aspect = system.boxAspect.toFloat().takeIf { it > 0f } ?: DEFAULT_BOX_ASPECT
-    var fills by remember(game.id) { mutableStateOf(true) }
+    // The server gives the art's shape; art it has not measured yet is measured once it loads.
+    val art = game.thumb ?: game.imageSmall
+    val artAspect = (if (game.thumb != null) game.thumbAspect else game.imageAspect)?.toFloat()
+    var measured by remember(game.id) { mutableStateOf(true) }
+    val fills = if (artAspect != null) artFills(artAspect, aspect) else measured
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FocusCard(
             onOpen,
@@ -206,11 +212,15 @@ fun CoverCard(
                     )
                 }
                 Art(
-                    game.thumb ?: game.imageSmall,
+                    art,
                     Modifier.fillMaxSize(),
                     scale = if (fills) ContentScale.Crop else ContentScale.Fit,
                     onLoaded = { loaded = it },
-                    onShape = { fills = artFills(it, aspect) },
+                    onShape = if (artAspect == null) {
+                        { measured = artFills(it, aspect) }
+                    } else {
+                        null
+                    },
                 )
                 // Several discs (disks, tapes…): a pill top left, as the web's.
                 if (game.discs > 1) {
@@ -468,10 +478,30 @@ private fun PanelArt(g: Game, system: SystemSummary) {
                     fontSize = 60.sp,
                     fontWeight = FontWeight.Black,
                 )
+                // A vertical screenshot (an upright arcade game) would leave a strip of itself if
+                // it filled the frame: it is shown whole, over a blur of itself (a 32-pixel
+                // decode drawn up to size, not a RenderEffect, which TVs pay for every frame).
+                val upright = g.image != null && (g.imageAspect ?: (4.0 / 3)) < 1.0
+                if (upright) {
+                    Art(
+                        g.image,
+                        Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = 1.1f
+                            scaleY = 1.1f
+                        },
+                        sizePx = 32,
+                    )
+                }
                 Art(
                     g.image ?: g.cover ?: g.thumb,
                     Modifier.fillMaxSize(),
-                    scale = if (g.image != null) ContentScale.Crop else ContentScale.Fit,
+                    scale = if (g.image != null &&
+                        !upright
+                    ) {
+                        ContentScale.Crop
+                    } else {
+                        ContentScale.Fit
+                    },
                 )
             }
         }
@@ -526,7 +556,8 @@ private fun SaveThumb(s: SaveSlot, onClick: () -> Unit) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(4 / 3f)
+                // The shot's own shape, as the player shows the game.
+                .aspectRatio(shotAspect(s.screenshotAspect))
                 .clip(shape)
                 .background(Color.Black)
                 .border(
@@ -536,7 +567,7 @@ private fun SaveThumb(s: SaveSlot, onClick: () -> Unit) {
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            s.screenshotUrl?.let { Screenshot(it, Modifier.fillMaxSize()) }
+            s.screenshotUrl?.let { Screenshot(it, s.screenshotAspect, Modifier.fillMaxSize()) }
             if (focused) {
                 Box(
                     Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)),

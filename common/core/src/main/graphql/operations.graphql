@@ -11,6 +11,8 @@ fragment SaveFields on SaveSlot {
   slot
   savedAt
   screenshotUrl
+  # The shape to show the screenshot at (the PNG is the core's raw frame), stretched to it.
+  screenshotAspect
 }
 
 fragment GameFields on Game {
@@ -30,6 +32,10 @@ fragment GameFields on Game {
   cover: mediaUrl(kind: THUMB, width: 800)
   thumb: mediaUrl(kind: THUMB, width: 400)
   video: mediaUrl(kind: VIDEO)
+  # The pictures' shapes (width over height; null until measured), so cards take them before
+  # they load.
+  imageAspect: mediaAspect(kind: IMAGE)
+  thumbAspect: mediaAspect(kind: THUMB)
   description
   releaseDate
   developer
@@ -53,6 +59,7 @@ fragment GameFields on Game {
     slot
     savedAt
     screenshotUrl
+    screenshotAspect
   }
 }
 

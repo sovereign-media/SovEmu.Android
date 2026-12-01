@@ -64,7 +64,8 @@ class ContinuePlayingTest {
         rule.waitForIdle()
     }
 
-    private val saved = GameFields.AutoSave(slot = 0, savedAt = 0.0, screenshotUrl = null)
+    private val saved =
+        GameFields.AutoSave(slot = 0, savedAt = 0.0, screenshotUrl = null, screenshotAspect = null)
 
     @Test
     fun aContinueCardOpensHomesPanelWithContinueFocused() {

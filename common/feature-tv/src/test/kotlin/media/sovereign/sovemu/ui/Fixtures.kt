@@ -37,6 +37,7 @@ fun game(
     path = "nes/$title.nes", size = 0.0,
     lastPlayedAt = null, playCount = playCount, image = null, imageSmall = null, cover = null,
     thumb = null, video = null, description = null,
+    imageAspect = null, thumbAspect = null,
     releaseDate = null, developer = null, publisher = null, genre = null, genres = emptyList(),
     players = null, rating = rating, esrb = esrb, esrbBadgeUrl = esrbBadgeUrl,
     modes = modes, series = series, themes = themes,

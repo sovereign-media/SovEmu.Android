@@ -27,6 +27,7 @@ import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.GameIndex
 import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.formatAgo
+import media.sovereign.sovemu.core.shotAspect
 
 /**
  * Home's panel for a game in "Continue playing": where the player left off (the auto save's
@@ -117,18 +118,21 @@ fun ContinuePanel(
 }
 
 /**
- * The auto save's screenshot, whole (letterboxed in a 16:9 frame, so Continue fits on a TV
- * screen without scrolling) and on black like a TV; the game's artwork if there is none.
+ * The auto save's screenshot, whole, at the shape the player shows the game (the frame is the
+ * core's raw one, stretched to it); the game's artwork in a 16:9 frame if there is none.
  */
 @Composable
 private fun LeftOff(g: Game, system: SystemSummary?) {
-    val shot = g.autoSave?.screenshotUrl
+    val save = g.autoSave
+    val shot = save?.screenshotUrl
     Box(
-        Modifier.fillMaxWidth().aspectRatio(16 / 9f).background(Color.Black),
+        Modifier.fillMaxWidth().aspectRatio(
+            if (shot != null) shotAspect(save.screenshotAspect) else 16 / 9f,
+        ),
         contentAlignment = Alignment.Center,
     ) {
         if (shot != null) {
-            Screenshot(shot, Modifier.fillMaxSize())
+            Screenshot(shot, save.screenshotAspect, Modifier.fillMaxSize())
         } else {
             val brush = remember(system?.color) { tile(system?.colour() ?: Sov.Accent) }
             Box(Modifier.fillMaxSize().background(brush), contentAlignment = Alignment.Center) {
