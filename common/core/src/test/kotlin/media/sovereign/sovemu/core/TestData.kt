@@ -27,6 +27,7 @@ fun game(
     path = "$system/$title", size = 0.0,
     lastPlayedAt = lastPlayedAt, playCount = playCount, image = null, imageSmall = null,
     cover = null, thumb = null, video = null, description = null,
+    imageAspect = null, thumbAspect = null,
     releaseDate = releaseDate, developer = developer, publisher = null, genre = genre,
     genres = emptyList(), players = players, rating = rating, esrb = esrb, esrbBadgeUrl = null,
     modes = modes, series = series, themes = themes,
@@ -48,4 +49,4 @@ fun system(
 )
 
 fun save(slot: Int, savedAt: Double = 1_700_000_000.0): SaveSlot =
-    SaveSlot(slot, savedAt, "/media/games/1/saves/$slot")
+    SaveSlot(slot, savedAt, "/media/games/1/saves/$slot", screenshotAspect = null)

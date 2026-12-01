@@ -80,6 +80,7 @@ import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import media.sovereign.sovemu.Load
+import media.sovereign.sovemu.core.CardArtKind
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.GameIndex
 import media.sovereign.sovemu.core.GamePatch
@@ -88,6 +89,8 @@ import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.assetCacheKey
 import media.sovereign.sovemu.core.badge
 import media.sovereign.sovemu.core.byline
+import media.sovereign.sovemu.core.cardArt
+import media.sovereign.sovemu.core.cardAspect
 import media.sovereign.sovemu.core.formatAgo
 import media.sovereign.sovemu.core.game
 
@@ -656,29 +659,32 @@ internal fun GameCard(
     val c = system?.colour() ?: Sov.Accent
     val brush = remember(c) { tile(c) }
     val short = system?.short ?: game.system.uppercase()
+    // Only the Continue row (wide) shows where the player left off. A card is as tall as its
+    // row's others and as wide as its art's shape makes it, so the art fills it; art whose shape
+    // is not known yet sits whole in the usual card.
+    val art = cardArt(game, wide)
+    val aspect = cardAspect(art?.aspect, wide)
+    val height = if (wide) GameCardDefaults.WideHeight else GameCardDefaults.PortraitHeight
     Column(
-        Modifier.width(if (wide) 288.dp else 160.dp),
+        Modifier.width(height * aspect),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FocusCard(
             onOpen,
-            Modifier.fillMaxWidth().aspectRatio(
-                if (wide) 16 / 9f else 3 / 4f,
-            ).remembersFocus(memory, key),
+            Modifier.fillMaxWidth().height(height).remembersFocus(memory, key),
         ) {
-            // Only the Continue row shows where the player left off; the others show the box art.
-            val shot = if (wide) game.autoSave?.screenshotUrl else null
-            // A fitted box art leaves the tile showing round it; a cropped picture hides it.
-            var covered by remember(game.id) { mutableStateOf(false) }
-            if (shot != null) {
-                // Where the player left off: the whole frame, never cropped, on black like a TV.
-                Box(
-                    Modifier.fillMaxSize().background(Color.Black),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Screenshot(shot, Modifier.fillMaxSize())
-                }
+            if (art != null && art.kind == CardArtKind.Screenshot) {
+                // Where the player left off: the whole frame, at the shape the player shows it.
+                Screenshot(
+                    art.path,
+                    game.autoSave?.screenshotAspect,
+                    Modifier.fillMaxSize(),
+                    box = aspect,
+                )
             } else {
+                // Art that fills the card hides the tile; art fitted inside it leaves it showing.
+                val crop = wide || art?.aspect != null
+                var covered by remember(game.id) { mutableStateOf(false) }
                 Box(
                     Modifier.fillMaxSize().then(
                         if (covered) Modifier else Modifier.background(brush),
@@ -694,11 +700,10 @@ internal fun GameCard(
                         )
                     }
                     Art(
-                        // Landscape suits a screenshot; a portrait card is box-art shaped.
-                        if (wide) game.imageSmall ?: game.thumb else game.thumb ?: game.imageSmall,
+                        art?.path,
                         Modifier.fillMaxSize(),
-                        scale = if (wide) ContentScale.Crop else ContentScale.Fit,
-                        onLoaded = { if (wide) covered = it },
+                        scale = if (crop) ContentScale.Crop else ContentScale.Fit,
+                        onLoaded = { if (crop) covered = it },
                     )
                 }
             }
