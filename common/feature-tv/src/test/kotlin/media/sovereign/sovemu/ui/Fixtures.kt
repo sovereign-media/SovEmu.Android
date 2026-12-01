@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.test.core.app.ApplicationProvider
 import media.sovereign.sovemu.Settings
 import media.sovereign.sovemu.SovEmuApi
+import media.sovereign.sovemu.core.ClientKind
 import media.sovereign.sovemu.core.CollectionChoice
 import media.sovereign.sovemu.core.CollectionService
 import media.sovereign.sovemu.core.CollectionsModel
@@ -57,9 +58,10 @@ fun system(): SystemSummary = SystemSummary(
  */
 @Composable
 fun TestApp(content: @Composable () -> Unit) {
-    val api = SovEmuApi(Settings(ApplicationProvider.getApplicationContext()))
+    val api = SovEmuApi(Settings(ApplicationProvider.getApplicationContext()), ClientKind.TV)
     CompositionLocalProvider(
         LocalApi provides api,
+        LocalClientKind provides ClientKind.TV,
         LocalForm provides Form(wide = true),
         LocalTextInput provides TvTextInput,
         content = content,

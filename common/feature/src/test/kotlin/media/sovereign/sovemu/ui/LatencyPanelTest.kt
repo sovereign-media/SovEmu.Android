@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import media.sovereign.sovemu.core.ClientKind
 import media.sovereign.sovemu.core.LatencyCheck
 import org.junit.Rule
 import org.junit.Test
@@ -25,17 +26,17 @@ class LatencyPanelTest {
             reports = 90,
         )
         rule.setContent { TestApp { LatencyPanel(LatencyUi.Done(result)) } }
-        rule.onNodeWithText(result.summary).assertIsDisplayed()
+        rule.onNodeWithText(result.summary(ClientKind.TV)).assertIsDisplayed()
         rule.onNodeWithText("Longest gap 45 ms · reaching the app 2 ms · 90 reports.")
             .assertIsDisplayed()
-        rule.onNodeWithText(LatencyCheck.HELP).assertIsDisplayed()
+        rule.onNodeWithText(LatencyCheck.help(ClientKind.TV)).assertIsDisplayed()
     }
 
     @Test
     fun whileMeasuringItSaysWhatToDoAndWhatItMeasures() {
         rule.setContent { TestApp { LatencyPanel(LatencyUi.Measuring) } }
         rule.onNodeWithText(LatencyCheck.INSTRUCTION).assertIsDisplayed()
-        rule.onNodeWithText(LatencyCheck.HELP).assertIsDisplayed()
+        rule.onNodeWithText(LatencyCheck.help(ClientKind.TV)).assertIsDisplayed()
     }
 
     @Test

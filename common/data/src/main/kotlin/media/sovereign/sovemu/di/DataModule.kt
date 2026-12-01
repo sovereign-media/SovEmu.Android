@@ -16,6 +16,7 @@ import media.sovereign.sovemu.Sessions
 import media.sovereign.sovemu.Settings
 import media.sovereign.sovemu.SovEmuApi
 import media.sovereign.sovemu.Store
+import media.sovereign.sovemu.core.ClientInfo
 
 /** The scope of work that lives as long as the app's process, not a screen's or an activity's. */
 @Qualifier
@@ -38,8 +39,11 @@ object DataModule {
 
     @Provides
     @Singleton
-    fun provideApi(settings: Settings, @ApplicationContext context: Context): SovEmuApi =
-        SovEmuApi(settings, ClientEvents.deviceName(context))
+    fun provideApi(
+        settings: Settings,
+        clientInfo: ClientInfo,
+        @ApplicationContext context: Context,
+    ): SovEmuApi = SovEmuApi(settings, clientInfo.kind, ClientEvents.deviceName(context))
 
     /** Game sessions, owned by the app: a stop asked for as the player leaves always finishes. */
     @Provides

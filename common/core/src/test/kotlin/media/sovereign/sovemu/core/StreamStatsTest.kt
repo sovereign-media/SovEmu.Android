@@ -172,29 +172,29 @@ class StreamStatsTest {
     fun `a change in quality is said as Sovereign words it, with why it fell`() {
         assertEquals(
             QualityNotice("Connection improved. Playing at a higher quality.", "wifi-up"),
-            qualityNotice(at(5000), at(8400)),
+            qualityNotice(at(5000), at(8400), ClientKind.TV),
         )
         assertEquals(
             QualityNotice("Slow connection. Playing at a lower quality.", "wifi-alert"),
-            qualityNotice(at(5000), at(3300, "connection")),
+            qualityNotice(at(5000), at(3300, "connection"), ClientKind.TV),
         )
         assertEquals(
-            QualityNotice("This device is falling behind. Playing at a lower quality.", "gauge"),
-            qualityNotice(at(5000), at(800, "client")),
+            QualityNotice("This TV is falling behind. Playing at a lower quality.", "gauge"),
+            qualityNotice(at(5000), at(800, "client"), ClientKind.TV),
         )
         // Up again after the device fell behind: the connection did not improve.
         assertEquals(
             QualityNotice("Playing at a higher quality.", "gauge"),
-            qualityNotice(at(800, "client"), at(5000)),
+            qualityNotice(at(800, "client"), at(5000), ClientKind.TV),
         )
     }
 
     @Test
     fun `nothing is said of the first message, an unchanged one, or a server that does not tell`() {
-        assertEquals(null, qualityNotice(null, at(5000)))
-        assertEquals(null, qualityNotice(at(5000), at(5000)))
-        assertEquals(null, qualityNotice(at(0), at(5000)))
-        assertEquals(null, qualityNotice(at(5000), at(0)))
+        assertEquals(null, qualityNotice(null, at(5000), ClientKind.TV))
+        assertEquals(null, qualityNotice(at(5000), at(5000), ClientKind.TV))
+        assertEquals(null, qualityNotice(at(0), at(5000), ClientKind.TV))
+        assertEquals(null, qualityNotice(at(5000), at(0), ClientKind.TV))
     }
 
     @Test

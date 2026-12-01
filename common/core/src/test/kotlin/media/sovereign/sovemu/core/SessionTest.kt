@@ -54,6 +54,7 @@ class SessionTest {
             }, ::config),
             accounts,
             { address },
+            ClientKind.Phone,
             now = { clock },
         )
     }
@@ -169,7 +170,7 @@ class SessionTest {
         val e = assertThrows(OAuthException::class.java) {
             runBlocking { session.signIn("u6", "pw") }
         }
-        assertEquals("This device can't hold another user.", e.message)
+        assertEquals("This phone can't add another user.", e.message)
         server.takeRequest()
         val revoke = server.takeRequest()
         assertEquals("/oauth/revoke", revoke.url.encodedPath)

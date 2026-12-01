@@ -70,7 +70,7 @@ class LaunchTest {
             .forEach { (server, sub) -> store.upsert(sub, server, "c", "u$sub", 0) }
         // Revocations go nowhere: these tests are about where the app lands.
         val client = TokenClient(OkHttpClient(), { servers.current }, { null })
-        return Session(client, store, { servers.current })
+        return Session(client, store, { servers.current }, ClientKind.TV)
     }
 
     @Test
@@ -142,7 +142,7 @@ class LaunchTest {
         store.upsert("9", "http://two", "c", "u9", 0)
         store.upsert("7", "http://three", "c", "u7", 0)
         val client = TokenClient(OkHttpClient(), { servers.current }, { null })
-        val session = Session(client, store, { servers.current })
+        val session = Session(client, store, { servers.current }, ClientKind.TV)
         session.launch()
         val chooser = ServerChooser(servers, session)
         val list = KnownServers.list(session.allAccounts.value, servers.current)

@@ -190,7 +190,9 @@ class LoginViewModel @AssistedInject constructor(
             }
         }
         viewModelScope.launch {
-            BrowserSignIn.noBrowser.drop(1).collect { flow.fail(BrowserSignInText.NO_BROWSER) }
+            BrowserSignIn.noBrowser.drop(1).collect {
+                flow.fail(BrowserSignInText.noBrowser(api.clientKind))
+            }
         }
     }
 

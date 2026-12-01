@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import media.sovereign.sovemu.Settings
 import media.sovereign.sovemu.SovEmuApi
+import media.sovereign.sovemu.core.ClientKind
 import media.sovereign.sovemu.core.PairingText
 import media.sovereign.sovemu.core.SignInConfig
 import org.junit.Assert.assertTrue
@@ -46,7 +47,10 @@ class PhoneSignInTest {
         )
         rule.setContent {
             TestApp {
-                LoginScreen(LoginViewModel(false, SovEmuApi(settings), settings), onSignedIn = {})
+                LoginScreen(
+                    LoginViewModel(false, SovEmuApi(settings, ClientKind.Phone), settings),
+                    onSignedIn = {},
+                )
             }
         }
     }

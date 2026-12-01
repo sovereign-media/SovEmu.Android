@@ -283,16 +283,24 @@ data class QualityNotice(val line: String, val icon: String)
 /**
  * The notice for a change in the stream's quality between two pipeline messages, worded and
  * marked as Sovereign's step-down and step-up notices and the web client's: the bitrate the
- * worker tells the player of moved (it only does in steps worth telling). Null when it has not,
- * or when either side does not know it (the first message, an older server).
+ * worker tells the player of moved (it only does in steps worth telling); a fall that was the
+ * [client]'s names it. Null when it has not, or when either side does not know it (the first
+ * message, an older server).
  */
-fun qualityNotice(before: Protocol.Pipeline?, now: Protocol.Pipeline): QualityNotice? {
+fun qualityNotice(
+    before: Protocol.Pipeline?,
+    now: Protocol.Pipeline,
+    client: ClientKind,
+): QualityNotice? {
     val was = before?.video?.kbps ?: 0
     val current = now.video.kbps
     if (was == 0 || current == 0 || was == current) return null
     if (current < was) {
         return if (now.video.limitedBy == "client") {
-            QualityNotice("This device is falling behind. Playing at a lower quality.", "gauge")
+            QualityNotice(
+                "This ${client.noun} is falling behind. Playing at a lower quality.",
+                "gauge",
+            )
         } else {
             QualityNotice("Slow connection. Playing at a lower quality.", "wifi-alert")
         }

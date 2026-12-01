@@ -83,8 +83,8 @@ class AccountsTest {
         assertEquals("2 users  ·  in use", list[0].countLine)
         assertEquals("1 user", list[1].countLine)
         assertEquals(
-            "Everyone signed in to it on this device will be signed out: ada, cy.",
-            list[0].removeMessage,
+            "Everyone signed in to it on this TV will be signed out: ada, cy.",
+            list[0].removeMessage(ClientKind.TV),
         )
         assertEquals(list[1], KnownServers.successor(list, list[0]))
         assertEquals(list[0], KnownServers.successor(list, list[1]))

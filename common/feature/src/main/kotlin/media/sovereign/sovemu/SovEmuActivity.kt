@@ -63,6 +63,7 @@ import media.sovereign.sovemu.ui.LaunchPage
 import media.sovereign.sovemu.ui.LaunchScreens
 import media.sovereign.sovemu.ui.LocalApi
 import media.sovereign.sovemu.ui.LocalBackground
+import media.sovereign.sovemu.ui.LocalClientKind
 import media.sovereign.sovemu.ui.Nav
 import media.sovereign.sovemu.ui.PlayerScreen
 import media.sovereign.sovemu.ui.PlayerViewModel
@@ -224,7 +225,10 @@ abstract class SovEmuActivity : ComponentActivity() {
                     .build()
             }
             SovTheme(tv) {
-                CompositionLocalProvider(LocalApi provides api) {
+                CompositionLocalProvider(
+                    LocalApi provides api,
+                    LocalClientKind provides clientInfo.kind,
+                ) {
                     surface.Host { SovEmuApp(shell, surface) }
                 }
             }

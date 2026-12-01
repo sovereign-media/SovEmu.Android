@@ -193,7 +193,10 @@ fun BrowserRedirect.message(): String = when (this) {
 object BrowserSignInText {
     const val FAILED = "Signing in didn't finish. Sign in again."
     const val CANCELLED = "The sign-in was cancelled."
-    const val NO_BROWSER = "There is no browser on this device to sign in with."
+
+    /** When the [client] has no browser to open the server's page in. */
+    fun noBrowser(client: ClientKind): String =
+        "There is no browser on this ${client.noun} to sign in with."
 }
 
 private fun token(random: SecureRandom, bytes: Int): String =

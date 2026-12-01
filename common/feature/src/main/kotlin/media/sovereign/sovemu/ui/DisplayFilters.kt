@@ -118,9 +118,9 @@ fun DisplayFiltersSettings(
         )
         Text(
             if (system != null) {
-                "How its games are drawn, on every device you sign in to."
+                "How its games are drawn, on every TV, phone or browser you sign in to."
             } else {
-                "How each system's games are drawn, on every device you sign in to."
+                "How each system's games are drawn, on every TV, phone or browser you sign in to."
             },
             color = Sov.Slate400,
             fontSize = 14.sp,

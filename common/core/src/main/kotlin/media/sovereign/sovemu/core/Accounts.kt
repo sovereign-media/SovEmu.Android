@@ -75,19 +75,27 @@ data class StoredAccount(
  * Why a sign-in that would add an account was refused. Its new token is revoked, and whoever was
  * signed in stays signed in.
  */
-enum class AccountRefusal(val message: String) {
+enum class AccountRefusal {
     /** Its server already has [StoredAccount.MAX_PER_SERVER] accounts on this device. */
-    ServerFull("This device can't hold another user."),
+    ServerFull,
 
     /** It is a new server, and the device already holds [StoredAccount.MAX_SERVERS]. */
-    DeviceFull(KnownServers.CAP_LINE),
+    DeviceFull,
 
     /** The server's answer had no ID token with a `sub`: there is nothing to key it on. */
-    NoIdentity("The server didn't say who signed in. Try again."),
+    NoIdentity,
     ;
 
+    /** What the sign-in screen says, naming the [client] it is on. */
+    fun message(client: ClientKind): String = when (this) {
+        ServerFull -> "This ${client.noun} can't add another user."
+        DeviceFull -> KnownServers.capLine(client)
+        NoIdentity -> "The server didn't say who signed in. Try again."
+    }
+
     /** As the sign-in screen shows it. */
-    fun exception(): OAuthException = OAuthException(ACCOUNT_REFUSED, message, 0)
+    fun exception(client: ClientKind): OAuthException =
+        OAuthException(ACCOUNT_REFUSED, message(client), 0)
 
     companion object {
         /** [OAuthException.error] of a refused account. */
@@ -129,23 +137,25 @@ data class KnownServer(val address: String, val accounts: List<StoredAccount>, v
 
     val removeTitle: String get() = "Remove $address?"
 
-    /** Names everyone removing it signs out. */
-    val removeMessage: String
-        get() = KnownServers.REMOVE_PREFIX + accounts.joinToString(", ") { it.label } + "."
+    /** Names everyone removing it signs out of the [client]. */
+    fun removeMessage(client: ClientKind): String =
+        "Everyone signed in to it on this ${client.noun} will be signed out: " +
+            accounts.joinToString(", ") { it.label } + "."
 }
 
 /** *Choose a server*'s list and the decisions around it, as Sovereign.Android's. */
 object KnownServers {
     const val TITLE = "Choose a server"
-    const val HINT = "Each server keeps its own users on this device."
+    fun hint(client: ClientKind): String =
+        "This ${client.noun} keeps a separate list of users for each server."
     const val ADD_A_SERVER = "Add a server"
     const val IN_USE = "  ·  in use"
-    const val REMOVE_PREFIX = "Everyone signed in to it on this device will be signed out: "
     const val REMOVE = "Remove"
     const val CANCEL = "Cancel"
 
-    /** In `Add a server`'s place when the device holds [StoredAccount.MAX_SERVERS]. */
-    const val CAP_LINE = "This device holds 3 servers. Remove one to add another."
+    /** In `Add a server`'s place when the [client] has [StoredAccount.MAX_SERVERS]. */
+    fun capLine(client: ClientKind): String =
+        "This ${client.noun} has ${StoredAccount.MAX_SERVERS} servers. Remove one to add another."
 
     fun countLabel(count: Int): String = if (count == 1) "1 user" else "$count users"
 
