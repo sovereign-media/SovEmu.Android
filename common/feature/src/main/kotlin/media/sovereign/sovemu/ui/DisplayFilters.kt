@@ -34,7 +34,7 @@ import media.sovereign.sovemu.core.DisplayFilter
 import media.sovereign.sovemu.core.SystemSummary
 
 // The display filters (SovEmu's docs/DISPLAY_FILTERS.md), as the in-game menu's *Display filter*
-// and the account menu's *Display filters* choose them: one per system, saved on the server.
+// and the Account screen's *Display filters* choose them: one per system, saved on the server.
 
 /**
  * The six filters, in the spec's order, as rows of the menu around them: [current] is marked,
@@ -70,7 +70,7 @@ fun displayFilterSystems(
 private fun DisplayFilter.isChosen() = this != DisplayFilter.DEFAULT
 
 /**
- * *Display filters*, from the account menu: every system with its filter; choosing one opens the
+ * *Display filters*, from the Account screen: every system with its filter; choosing one opens the
  * six, the current marked, and a pick saves it for that system and comes back to the list, on
  * that system. Works with a controller: D-pad to move, A to pick, B (Back) to go back.
  */

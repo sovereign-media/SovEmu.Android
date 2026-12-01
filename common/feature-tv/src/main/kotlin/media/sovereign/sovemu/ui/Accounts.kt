@@ -53,7 +53,7 @@ import media.sovereign.sovemu.core.pickerFocusMoves
  * row centred. Under them *Change server*, with the server beside it, opens *Choose a server*.
  *
  * Focus starts on [focusOn] (the account used last, or the one signed in now when opened from the
- * account menu, whose tile reads [LaunchText.SIGNED_IN_NOW] under [current]). Every D-pad move is
+ * Account screen, whose tile reads [LaunchText.SIGNED_IN_NOW] under [current]). Every D-pad move is
  * stated per tile ([pickerFocusMoves]): a centred short row sits between the columns of a full
  * one, where the geometric search can land on the wrong row. Down off the bottom row reaches
  * *Change server*, and Up from it returns to the tile it came from.

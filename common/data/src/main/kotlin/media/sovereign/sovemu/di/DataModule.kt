@@ -1,10 +1,8 @@
 package media.sovereign.sovemu.di
 
-import android.content.Context
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -39,11 +37,8 @@ object DataModule {
 
     @Provides
     @Singleton
-    fun provideApi(
-        settings: Settings,
-        clientInfo: ClientInfo,
-        @ApplicationContext context: Context,
-    ): SovEmuApi = SovEmuApi(settings, clientInfo.kind, ClientEvents.deviceName(context))
+    fun provideApi(settings: Settings, clientInfo: ClientInfo): SovEmuApi =
+        SovEmuApi(settings, clientInfo.kind, ClientEvents.deviceName(clientInfo))
 
     /** Game sessions, owned by the app: a stop asked for as the player leaves always finishes. */
     @Provides

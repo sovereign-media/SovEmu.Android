@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import media.sovereign.sovemu.core.ClientEventQueue
+import media.sovereign.sovemu.core.ClientInfo
 
 /**
  * What goes wrong on this device, sent to the server's log (`client event`), so a fault seen on
@@ -28,10 +29,10 @@ object ClientEvents {
     private var pending: Job? = null
 
     /** Starts sending, and reports the crash that ended the last run, if any. */
-    fun attach(context: Context, api: SovEmuApi, scope: CoroutineScope) {
+    fun attach(context: Context, info: ClientInfo, api: SovEmuApi, scope: CoroutineScope) {
         this.api = api
         this.scope = scope
-        client = clientName(context)
+        client = clientName(info)
         val prefs = context.getSharedPreferences("sovemu", Context.MODE_PRIVATE)
         prefs.getString(CRASH_PREF, null)?.let {
             prefs.edit().remove(CRASH_PREF).apply()
@@ -71,16 +72,13 @@ object ClientEvents {
         }
     }
 
-    /** `android 0.1.0 (MiTV-AFMU1, Android 11)`. */
-    fun clientName(context: Context): String =
-        "android ${version(context)} (${Build.MODEL}, Android ${Build.VERSION.RELEASE})"
+    /** `android 0.1.0 (abc1234) (MiTV-AFMU1, Android 11)`. */
+    fun clientName(info: ClientInfo): String =
+        "android ${info.build} (${Build.MODEL}, Android ${Build.VERSION.RELEASE})"
 
-    /** `SovEmu for Android 0.1.0 · MiTV-AFMU1`: this sign-in, on the admin's Devices page. */
-    fun deviceName(context: Context): String =
-        "SovEmu for Android ${version(context)} · ${Build.MODEL}"
+    /** `SovEmu for Android 0.1.0 (abc1234) · MiTV-AFMU1`: this sign-in, on the admin's Devices page. */
+    fun deviceName(info: ClientInfo): String = "SovEmu for Android ${info.build} · ${Build.MODEL}"
 
-    private fun version(context: Context): String = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()
-        ?: "?"
+    /** This device, as the Account screen names it: its model (`MiTV-AFMU1`). */
+    val device: String get() = Build.MODEL.orEmpty()
 }

@@ -83,7 +83,7 @@ import media.sovereign.sovemu.ui.scanlines
 
 /**
  * The screens every surface draws alike, until each surface has its own (`TvSurface`,
- * `MobileSurface`): the player, the account menu's controller settings (the in-game menu's
+ * `MobileSurface`): the player, the Account screen's controller settings (the in-game menu's
  * component, outside a game) and its display filters.
  */
 fun EntryProviderScope<Route>.sharedRoutes(app: AppRoutes) = with(app) {

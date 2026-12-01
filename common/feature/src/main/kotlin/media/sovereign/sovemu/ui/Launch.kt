@@ -99,7 +99,7 @@ sealed interface LaunchPage {
  * with its own saved state and ViewModel ([AccountPickerViewModel], [ChooseServerViewModel],
  * [CustomHeadersViewModel], [LoginViewModel]), kept in a store that goes with these screens.
  * Each surface draws the pages ([pages]: the TV's, or the phone's); the stack, the ViewModels and
- * where each choice leads are shared. Opened [fromAccount] (the account menu's *Change user or server*), the picker marks the account
+ * where each choice leads are shared. Opened [fromAccount] (the Account screen's *Change user or server*), the picker marks the account
  * signed in now, and choosing it, or Back at the bottom, calls [onReturn]. Signing in, choosing
  * someone else or another server moves the app's session, and the activity follows it.
  */

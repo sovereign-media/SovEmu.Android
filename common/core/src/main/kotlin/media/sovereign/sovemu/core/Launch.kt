@@ -9,10 +9,10 @@ object LaunchText {
     const val WHO_IS_WATCHING = "Who's watching?"
     const val ADD_USER = "Add user"
 
-    /** The account menu's way into the picker: it stands for switching user and server. */
+    /** The Account screen's way into the picker: it stands for switching user and server. */
     const val CHANGE_USER_OR_SERVER = "Change user or server"
 
-    /** Under the current account's tile on the picker opened from the account menu. */
+    /** Under the current account's tile on the picker opened from the Account screen. */
     const val SIGNED_IN_NOW = "Signed in now"
 
     /** The title of the sign-in form `Add user` opens. */

@@ -11,6 +11,8 @@ import media.sovereign.sovemu.Route
 import media.sovereign.sovemu.Shell
 import media.sovereign.sovemu.Surface
 import media.sovereign.sovemu.sharedRoutes
+import media.sovereign.sovemu.ui.AccountScreen
+import media.sovereign.sovemu.ui.AccountViewModel
 import media.sovereign.sovemu.ui.HomeScreen
 import media.sovereign.sovemu.ui.HomeViewModel
 import media.sovereign.sovemu.ui.LaunchPage
@@ -49,7 +51,7 @@ object MobileSurface : Surface {
         }
         // *Sign in a TV*: a phone approves a TV's code (a TV never offers it).
         entry<Route.SignInTv>({ it.key }) {
-            NavFrame(Section.Home, app.nav, app.user, app.systems) {
+            NavFrame(Section.Account, app.nav, app.user, app.systems) {
                 val signInTv = hiltViewModel<SignInTvViewModel>()
                 val server by signInTv.server.collectAsStateWithLifecycle()
                 val name by signInTv.userName.collectAsStateWithLifecycle()
@@ -59,6 +61,14 @@ object MobileSurface : Surface {
                     approve = signInTv::approve,
                     onDone = app.pop,
                 )
+            }
+        }
+        entry<Route.Account>({ it.key }) {
+            NavFrame(Section.Account, nav, user, systems) {
+                val account = hiltViewModel<AccountViewModel>()
+                val profile by account.profile.collectAsStateWithLifecycle()
+                val uptime by account.uptime.collectAsStateWithLifecycle()
+                AccountScreen(profile, uptime, nav)
             }
         }
         entry<Route.Home>({ it.key }) {

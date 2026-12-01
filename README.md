@@ -79,7 +79,7 @@ checkout this is a submodule of, and the build tells you which operations no lon
    how to sign in (its address must be in the server's `SOVEMU_PUBLIC_URL`), then sign in. On a
    phone or tablet, *Sign in* opens the server's own sign-in page in the browser; on a TV, *Sign in
    with your phone* shows a code (and a QR code) to approve at the server's `/device` page, or
-   approve it from the app on a phone (account menu, *Sign in a TV*). The password works too,
+   approve it from the app on a phone (Account screen, *Sign in a TV*). The password works too,
    where the server allows it. The app keeps
    the sign-in's refresh token in its private preferences (not backed up) and the access token in
    memory; signing out revokes the sign-in on the server.
@@ -155,7 +155,7 @@ checkout this is a submodule of, and the build tells you which operations no lon
   mode or not, and its name), and the screen's size and refresh rate. The server keeps it against
   this sign-in and picks each session's codec from it (sovereign-media/SovEmu#184). One line in
   logcat (`adb logcat -s SovEmu.Stats`, `capabilities decoders=…`) shows what was sent.
-- **Display filter** (in-game menu; the account menu's *Display filters* for every system):
+- **Display filter** (in-game menu; the Account screen's *Display filters* for every system):
   how the game's system is drawn, as SovEmu's `docs/DISPLAY_FILTERS.md` defines them: Sharp
   pixels (the default), Smooth, Scanlines, CRT, Handheld LCD or Composite. One choice per system,
   saved on the server, so the web and iOS clients draw it too; a filter the app does not know is
@@ -173,10 +173,10 @@ checkout this is a submodule of, and the build tells you which operations no lon
 - **Music:** the server's tracks (`menuMusic`: signed URLs, streamed through the app's HTTP
   client; the app ships none) play in the menus, shuffled; it stops in a game and in the
   screensaver. The list is read again before the music starts once it is an hour old, so a signed
-  URL is never used past its expiry. Switch it off in the account menu.
-- **Screensaver:** after 5 minutes without input (3, 5, 10 or off, in the account menu), random
-  games' video snaps play with their name, system, release date and players along the bottom.
-  Any button ends it. The app keeps the screen on while it is open.
+  URL is never used past its expiry. Switch it off on the Account screen's Settings tab.
+- **Screensaver:** after 5 minutes without input (3, 5, 10 or off, on the Account screen's
+  Settings tab), random games' video snaps play with their name, system, release date and
+  players along the bottom. Any button ends it. The app keeps the screen on while it is open.
 - **Scan lines:** a CRT look over the menus (account menu).
 - **TV game mode** (account menu, on by default): asks the TV for its game picture mode (ALLM,
   minimal post-processing) for as long as the app is on screen, not per game, since some TVs

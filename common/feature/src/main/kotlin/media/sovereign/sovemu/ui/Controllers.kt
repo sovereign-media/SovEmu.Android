@@ -72,7 +72,7 @@ import media.sovereign.sovemu.ui.FilterOption
 
 /**
  * The controller settings, one component for both ways in: the in-game menu's *Controllers*,
- * opened on the game's system, and the account menu's, opened on the system last chosen. Every
+ * opened on the game's system, and the Account screen's, opened on the system last chosen. Every
  * connected device with its player, a choice of [systems] whose mappings to edit, and per device
  * its bindings, rebound by pressing an input on it. Mappings save to the server per controller
  * model, for the chosen system or for every system ([settings] holds them and tells a game
@@ -86,7 +86,7 @@ fun ControllerSettings(
     systems: List<SystemSummary>,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Another system was chosen (the account menu remembers it). */
+    /** Another system was chosen (the Account screen remembers it). */
     onSystem: (String) -> Unit = {},
 ) {
     val state by settings.state.collectAsStateWithLifecycle()

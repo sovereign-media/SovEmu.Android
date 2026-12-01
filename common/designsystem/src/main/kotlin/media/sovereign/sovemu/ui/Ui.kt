@@ -71,6 +71,8 @@ object Sov {
     val Slate500 = Color(0xFF64748B)
     val Slate950 = Color(0xFF020617)
     val Red300 = Color(0xFFFCA5A5)
+    val Red400 = Color(0xFFF87171)
+    val Red700 = Color(0xFFB91C1C)
     val Amber200 = Color(0xFFFDE68A)
 }
 

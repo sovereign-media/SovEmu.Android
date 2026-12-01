@@ -102,25 +102,30 @@ sealed interface Route {
         override val key = "play:${game.id}"
     }
 
-    /** *Sign in a TV*, from the account menu on a phone or tablet. */
+    /** The Account screen (*Profile*, *Settings*), from the avatar's entry in the navigation. */
+    data object Account : Route {
+        override val key = "account"
+    }
+
+    /** *Sign in a TV*, from the Account screen on a phone or tablet. */
     data object SignInTv : Route {
         override val key = "sign-in-tv"
     }
 
     /**
-     * *Controllers*, from the account menu: the controller settings outside a game, the same
+     * *Controllers*, from the Account screen: the controller settings outside a game, the same
      * component as the in-game menu's, on the system last chosen.
      */
     data object Controllers : Route {
         override val key = "controllers"
     }
 
-    /** *Display filters*, from the account menu: how each system's games are drawn. */
+    /** *Display filters*, from the Account screen: how each system's games are drawn. */
     data object DisplayFilters : Route {
         override val key = "display-filters"
     }
 
-    /** *Change user or server*, from the account menu: *Who's watching?* over the app. */
+    /** *Change user or server*, from the Account screen: *Who's watching?* over the app. */
     data object Accounts : Route {
         override val key = "accounts"
     }
@@ -131,7 +136,7 @@ data class NowPlaying(val key: Int, val track: MenuTrack)
 
 /**
  * What the shared app holds of the activity: the singletons, the window's controllers, music and
- * screensaver, and the app-wide settings the account menu switches. The activity makes one and
+ * screensaver, and the app-wide settings the Account screen switches. The activity makes one and
  * reads back whether a game is playing ([playing]) for its input routing.
  */
 class Shell(
@@ -230,7 +235,7 @@ class AppRoutes(
 
 /**
  * The app over [shell], drawing [surface]'s screens: the sign-in screens while nobody is signed
- * in, else the signed-in app (its back stack, the account menu's settings, the screensaver, scan
+ * in, else the signed-in app (its back stack, the Account screen's settings, the screensaver, scan
  * lines and the quit question), shared by every app.
  */
 @Composable
@@ -302,6 +307,7 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
                 // The revoke is sent without waiting: this works with the server down.
                 scope.launch { api.signOut() }
             },
+            account = { push(Route.Account) },
             signInTv = { push(Route.SignInTv) },
             accounts = { push(Route.Accounts) },
             controllers = { push(Route.Controllers) },

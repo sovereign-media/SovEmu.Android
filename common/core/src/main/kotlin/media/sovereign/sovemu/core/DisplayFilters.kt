@@ -43,7 +43,7 @@ interface DisplayFilterService {
 }
 
 /**
- * This user's display filter for each system, as the in-game menu and the account menu's
+ * This user's display filter for each system, as the in-game menu and the Account screen's
  * *Display filters* show and change them. [filters] holds the choices (a system missing is
  * [DisplayFilter.DEFAULT]: [filterFor]); [loaded] says the server has answered. A choice shows at
  * once and stays shown if the server cannot save it: [message] says so (null once something

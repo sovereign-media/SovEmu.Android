@@ -2,7 +2,7 @@ package media.sovereign.sovemu
 
 import media.sovereign.sovemu.core.GameSort
 
-// The app's own choices, kept in [Settings] beside the sign-in: set from the account menu and
+// The app's own choices, kept in [Settings] beside the sign-in: set from the Account screen and
 // the game list, read by the screens and the player.
 
 /** Minutes without input before the screensaver (5 by default; 0 turns it off). */
@@ -26,7 +26,7 @@ var Settings.sort: GameSort
         .getOrDefault(GameSort.TITLE)
     set(value) = prefs.edit().putString("sort", value.name).apply()
 
-/** The system the account menu's controller settings last showed; null before the first. */
+/** The system the Account screen's controller settings last showed; null before the first. */
 var Settings.controllersSystem: String?
     get() = prefs.getString("controllers_system", null)
     set(value) = prefs.edit().putString("controllers_system", value).apply()
