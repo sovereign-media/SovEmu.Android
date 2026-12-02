@@ -4,8 +4,10 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import kotlin.math.abs
 import media.sovereign.sovemu.core.UsbPadState
+import media.sovereign.sovemu.core.stickDirection
 
 /**
  * A USB pad's state ([UsbControllers]) as the key and motion events Android would have sent for
@@ -19,19 +21,32 @@ import media.sovereign.sovemu.core.UsbPadState
  * behind, and the menu could be neither used nor closed). So its keys go through Android's input
  * system ([inject]), which hands them to whichever of the app's windows has the focus, as a real
  * pad's are, translated as Android translates a real pad's (Generic.kcm's fallbacks): A is the
- * D-pad's centre (a click), B is Back.
+ * D-pad's centre (a click), B is Back. The left stick is the D-pad there too, repeating while
+ * held, as Android makes a real pad's stick (its input system does that, and a motion given to
+ * the activity never passes through it).
  */
 class UsbPadEvents(
     private val keys: (KeyEvent) -> Boolean,
     private val motion: (MotionEvent) -> Boolean,
     private val direct: () -> Boolean,
     private val inject: (KeyEvent) -> Unit,
+    /** Runs the block after the delay, on the thread [changed] is called on; returns a cancel. */
+    private val after: (delayMs: Long, block: () -> Unit) -> () -> Unit,
+    private val clock: () -> Long = SystemClock::uptimeMillis,
+    private val repeatTimeoutMs: Long = ViewConfiguration.getKeyRepeatTimeout().toLong(),
+    private val repeatDelayMs: Long = ViewConfiguration.getKeyRepeatDelay().toLong(),
 ) {
     /** How a press went, so its release goes the same way, as the same key. */
     private class Sent(val code: Int, val injected: Boolean)
 
     private class Pad(var state: UsbPadState, val downTime: Long) {
         val sent = HashMap<Int, Sent>()
+
+        /** The direction the left stick holds down in the menus, and since when. */
+        var stick: String? = null
+        var stickDown = 0L
+        var stickRepeats = 0
+        var cancelRepeat: (() -> Unit)? = null
     }
 
     private val pads = HashMap<Int, Pad>()
@@ -56,6 +71,7 @@ class UsbPadEvents(
                 event.recycle()
             }
         }
+        stick(id, pad, state, now)
     }
 
     /** Pad [id] is gone: lets go of whatever it held. */
@@ -90,9 +106,46 @@ class UsbPadEvents(
         if (fallback != null) keys(event(id, now, KeyEvent.ACTION_DOWN, fallback))
     }
 
-    private fun event(id: Int, now: Long, action: Int, code: Int) = KeyEvent(
-        now, now, action, code, 0, 0, id, 0, 0, InputDevice.SOURCE_GAMEPAD,
-    )
+    /** The left stick as the D-pad, in the menus only: a game reads the stick itself. */
+    private fun stick(id: Int, pad: Pad, state: UsbPadState, now: Long) {
+        val wanted = if (direct()) null else stickDirection(state.lx, state.ly, pad.stick)
+        if (wanted == pad.stick) return
+        releaseStick(id, pad, now)
+        val code = wanted?.let { KEYS[it] } ?: return
+        pad.stick = wanted
+        pad.stickDown = now
+        pad.stickRepeats = 0
+        inject(event(id, now, KeyEvent.ACTION_DOWN, code))
+        pad.cancelRepeat = after(repeatTimeoutMs) { repeatStick(id, pad, code) }
+    }
+
+    private fun repeatStick(id: Int, pad: Pad, code: Int) {
+        if (pad.stick == null) return
+        val now = clock()
+        // A game started under the held stick: it is the game's now.
+        if (direct()) return releaseStick(id, pad, now)
+        pad.stickRepeats++
+        inject(event(id, now, KeyEvent.ACTION_DOWN, code, pad.stickDown, pad.stickRepeats))
+        pad.cancelRepeat = after(repeatDelayMs) { repeatStick(id, pad, code) }
+    }
+
+    private fun releaseStick(id: Int, pad: Pad, now: Long) {
+        val held = pad.stick ?: return
+        pad.cancelRepeat?.invoke()
+        pad.cancelRepeat = null
+        pad.stick = null
+        val code = KEYS[held] ?: return
+        inject(event(id, now, KeyEvent.ACTION_UP, code, pad.stickDown))
+    }
+
+    private fun event(
+        id: Int,
+        now: Long,
+        action: Int,
+        code: Int,
+        downTime: Long = now,
+        repeat: Int = 0,
+    ) = KeyEvent(downTime, now, action, code, repeat, 0, id, 0, 0, InputDevice.SOURCE_GAMEPAD)
 
     private fun axesMoved(a: UsbPadState, b: UsbPadState): Boolean =
         moved(a.lx, b.lx) || moved(a.ly, b.ly) || moved(a.rx, b.rx) || moved(a.ry, b.ry) ||

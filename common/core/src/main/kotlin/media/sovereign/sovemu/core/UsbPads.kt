@@ -1,5 +1,7 @@
 package media.sovereign.sovemu.core
 
+import kotlin.math.abs
+
 // Controllers the app reads itself over USB, for devices whose own system has no driver for them:
 // Fire OS is built without the kernel's joystick drivers (`CONFIG_INPUT_JOYSTICK` is not set),
 // so a wired Xbox pad is seen on USB but never becomes an input device, and Android, and every
@@ -237,4 +239,36 @@ object UsbPads {
     private fun s16(r: ByteArray, i: Int) = ((u8(r, i) or (u8(r, i + 1) shl 8)).toShort()).toInt()
 
     private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
+}
+
+/**
+ * A stick as the D-pad direction it points (`up`, `down`, `left`, `right`), or none, for the
+ * app's menus: Android turns a pad it reads itself into D-pad keys for them, and a USB pad the
+ * app reads ([UsbPadState]) must be turned the same way. Only the stronger axis counts, so a
+ * stick pushed a little off straight still moves one way through a grid. [held], the direction
+ * already pressed, stays until its own axis falls back under [STICK_RELEASE], not [STICK_PRESS]:
+ * a stick resting near the threshold does not press and let go over and over.
+ */
+fun stickDirection(x: Float, y: Float, held: String?): String? {
+    if (held != null && along(held, x, y) >= STICK_RELEASE) return held
+    if (maxOf(abs(x), abs(y)) < STICK_PRESS) return null
+    return if (abs(x) > abs(y)) {
+        if (x > 0) "right" else "left"
+    } else {
+        if (y > 0) "down" else "up"
+    }
+}
+
+/** How far a stick must be pushed to press a direction ([stickDirection]). */
+const val STICK_PRESS = 0.5f
+
+/** How far back a pressed direction's stick must come to let go of it. */
+const val STICK_RELEASE = 0.35f
+
+private fun along(direction: String, x: Float, y: Float): Float = when (direction) {
+    "up" -> -y
+    "down" -> y
+    "left" -> -x
+    "right" -> x
+    else -> 0f
 }
