@@ -42,7 +42,6 @@ import media.sovereign.sovemu.core.SessionInfo
 import media.sovereign.sovemu.core.StartStatus
 import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.attempt
-import media.sovereign.sovemu.core.describeStart
 import media.sovereign.sovemu.core.newStartId
 import org.webrtc.VideoSink
 
@@ -108,7 +107,7 @@ class PlayerViewModel @AssistedInject constructor(
      */
     private val starting = sessions.start(game.id, startId, startedFrom, iceServers::complete) {
         _progress.value = it
-        _bar.value = describeStart(it).fraction
+        _bar.value = it.fraction
     }
 
     private val _choice = MutableStateFlow<CompletableDeferred<Start>?>(null)

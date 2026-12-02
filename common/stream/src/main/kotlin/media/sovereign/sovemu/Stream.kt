@@ -25,8 +25,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -284,6 +287,19 @@ class Stream(
      */
     val link: StateFlow<Protocol.Link?> = _link.asStateFlow()
 
+    private val _loading = MutableStateFlow<Protocol.Loading?>(null)
+
+    /**
+     * The loading bar as the worker last gave it (`loading`), from its check of the connection
+     * to the first picture; null until it has.
+     */
+    val loading: StateFlow<Protocol.Loading?> = _loading.asStateFlow()
+
+    private val _notices = MutableSharedFlow<Protocol.Notice>(extraBufferCapacity = 4)
+
+    /** Changes in the stream's quality worth telling the player of (`notice`), as they come. */
+    val notices: SharedFlow<Protocol.Notice> = _notices.asSharedFlow()
+
     private val _peerState = MutableStateFlow(PeerState.NEW)
 
     /**
@@ -428,13 +444,15 @@ class Stream(
     }
 
     /**
-     * A message on the control channel: the worker's link check and pipeline. A kind this app
-     * does not know is ignored, for newer workers' sake.
+     * A message on the control channel: the worker's link check, pipeline, loading bar and
+     * notices. A kind this app does not know is ignored, for newer workers' sake.
      */
     private fun controlReceived(text: String) {
         when (val message = Protocol.decodeControl(text)) {
             is Protocol.Link -> _link.value = message
             is Protocol.Pipeline -> _pipeline.value = message
+            is Protocol.Loading -> _loading.value = message
+            is Protocol.Notice -> _notices.tryEmit(message)
             null -> unknown("control ${text.take(40)}")
         }
     }

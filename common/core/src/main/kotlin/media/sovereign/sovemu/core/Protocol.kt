@@ -203,8 +203,7 @@ object Protocol {
         val fps: Double = 0.0,
         /**
          * The video bitrate as last told to the player, kbit/s: it moves in steps worth a
-         * notice, so a change from the one before is shown ([qualityNotice]). 0: unknown (an
-         * older server).
+         * notice ([Notice]). 0: unknown (an older server).
          */
         val kbps: Int = 0,
         /** What held it down when it last fell: `connection`, `client`, or empty. */
@@ -262,6 +261,30 @@ object Protocol {
     }
 
     /**
+     * The loading bar once connected (`loading`, section 7 of the contract), from the worker's
+     * check of the connection to the first picture: [stage] (`checking`, `booting`,
+     * `continuing`, `playing`), and what to show, as the server works it out.
+     */
+    data class Loading(
+        val stage: String = "",
+        val fraction: Double = 0.0,
+        val label: String = "",
+        val detail: String = "",
+    ) : Control {
+        companion object {
+            const val BOOTING = "booting"
+            const val CONTINUING = "continuing"
+        }
+    }
+
+    /**
+     * A change in the stream's quality worth telling the player of (`notice`): its [kind]
+     * (`slow_connection`, `device_behind`, `connection_improved`, `higher_quality`), which
+     * picks the icon, and the [line] to show.
+     */
+    data class Notice(val kind: String = "", val line: String = "") : Control
+
+    /**
      * Decodes a message from the worker on the control channel, or returns null for anything
      * else: a kind this app does not know (a newer worker's), or what is not a JSON object.
      */
@@ -270,7 +293,18 @@ object Protocol {
         val m = parseJson(text) as? Map<*, *> ?: return null
         return when (m["type"]) {
             "link" -> toLink(m)
+
             "pipeline" -> toPipeline(m)
+
+            "loading" -> Loading(
+                stage = m["stage"].str(),
+                fraction = m["fraction"].num(),
+                label = m["label"].str(),
+                detail = m["detail"].str(),
+            )
+
+            "notice" -> Notice(m["kind"].str(), m["line"].str())
+
             else -> null
         }
     }

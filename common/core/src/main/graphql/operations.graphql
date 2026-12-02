@@ -95,11 +95,10 @@ fragment SessionFields on GameSession {
 
 fragment StartFields on StartStatus {
   phase
-  read
-  total
-  elapsedMs
-  phaseMs
   error
+  fraction
+  label
+  detail
   session {
     ...SessionFields
   }
