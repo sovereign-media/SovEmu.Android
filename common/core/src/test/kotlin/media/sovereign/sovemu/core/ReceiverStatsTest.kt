@@ -177,4 +177,25 @@ class ReceiverStatsTest {
             sampled[1].encode(),
         )
     }
+
+    @Test
+    fun `before any video the whole connection is read, as a receiver's report has no path`() {
+        // A receiver that has had no packet: no inbound-rtp, so nothing it references either.
+        val receiver = listOf(StatsEntry("CIT01_98", "codec", mapOf("mimeType" to "video/VP9")))
+        val empty = ReceiverStats().reading(0, receiver, receiver)
+        assertNull(empty.networkRttMs)
+        assertNull(clientPath(empty.local))
+        // The whole connection's report has the transport, pair and candidates all the same.
+        val connection = video(0.0, 0.0).filter { it.type != "inbound-rtp" } + audio(0.0)
+            .filter { it.type != "inbound-rtp" }
+        val before = ReceiverStats().beforeVideo(0, connection)
+        assertEquals(12.0, before.networkRttMs!!, 1e-9)
+        assertEquals("relay-tcp", clientPath(before.local))
+        assertTrue(before.audioFresh)
+        val json = StatsSampler().sample(before, emptyList()).encode()
+        assertEquals(
+            """{"type":"stats","net_rtt_ms":12,"path":"relay-tcp","packets_lost":0}""",
+            json,
+        )
+    }
 }

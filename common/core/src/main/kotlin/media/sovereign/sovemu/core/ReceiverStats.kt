@@ -29,6 +29,11 @@ const val AUDIO_STATS_EVERY = 5
  * [AUDIO_STATS_EVERY]th ([wantsAudio]), its last values kept in between. Asking each receiver
  * for its own report, rather than the whole connection for everything, spares WebRTC building
  * every codec, candidate and certificate each second.
+ *
+ * Until the first video has arrived, the whole connection's report is read instead
+ * ([beforeVideo]): a receiver that has had no packet has no inbound-rtp, so its report holds
+ * nothing it references either (the transport, the selected pair, the candidates), and the
+ * worker's check of the connection (#243) needs the round trip and the path before any video.
  */
 class ReceiverStats(private val audioEvery: Int = AUDIO_STATS_EVERY) {
     private var readings = 0
@@ -36,6 +41,12 @@ class ReceiverStats(private val audioEvery: Int = AUDIO_STATS_EVERY) {
 
     /** Whether the next reading should come with the audio receiver's report. */
     fun wantsAudio(): Boolean = readings % audioEvery == 0
+
+    /** A reading at [atMs] from the whole connection's [entries], video and audio together. */
+    fun beforeVideo(atMs: Long, entries: List<StatsEntry>): StatsReading {
+        audio = audioStats(entries)
+        return videoReading(atMs, entries, audio, fresh = true)
+    }
 
     /**
      * A reading at [atMs] from the video receiver's [video] entries and, when read this time,

@@ -61,6 +61,7 @@ import org.webrtc.MediaStream
 import org.webrtc.MediaStreamTrack
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
+import org.webrtc.RTCStatsCollectorCallback
 import org.webrtc.RTCStatsReport
 import org.webrtc.RtpReceiver
 import org.webrtc.RtpTransceiver
@@ -542,12 +543,20 @@ class Stream(
 
     /**
      * The connection's stats now (for the worker and the stats overlay), from the video
-     * receiver's report and, every few readings, the audio receiver's ([ReceiverStats]); null
+     * receiver's report and, every few readings, the audio receiver's ([ReceiverStats]); the
+     * whole connection's until the first video frame has arrived ([ReceiverStats.beforeVideo]); null
      * once the stream is closed. Call it from the main thread, as [close] is: getStats on a
      * disposed connection crashes in native code. The reports are read on [compute], not on
      * WebRTC's thread.
      */
     suspend fun readStats(): StatsReading? {
+        if (!_firstFrame.value) {
+            // No video yet: the receivers' reports would hold no path or round trip.
+            val all = report(null) ?: return null
+            return withContext(compute) {
+                receiverStats.beforeVideo((all.timestampUs / 1000).toLong(), entries(all))
+            }
+        }
         val withAudio = receiverStats.wantsAudio()
         val video = report(videoReceiver) ?: return null
         val audio = if (withAudio) report(audioReceiver) ?: return null else null
@@ -560,11 +569,15 @@ class Stream(
         }
     }
 
-    /** [receiver]'s stats report, handed over as it is; null once the stream is closed. */
-    private suspend fun report(receiver: RtpReceiver): RTCStatsReport? {
+    /**
+     * [receiver]'s stats report (the whole connection's for null), handed over as it is; null
+     * once the stream is closed.
+     */
+    private suspend fun report(receiver: RtpReceiver?): RTCStatsReport? {
         if (closed.get()) return null
         return suspendCancellableCoroutine { cont ->
-            pc.getStats(receiver) { report -> cont.resume(report) }
+            val callback = RTCStatsCollectorCallback { report -> cont.resume(report) }
+            if (receiver == null) pc.getStats(callback) else pc.getStats(receiver, callback)
         }
     }
 
