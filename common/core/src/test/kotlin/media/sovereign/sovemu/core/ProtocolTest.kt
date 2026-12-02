@@ -158,8 +158,8 @@ class ProtocolTest {
         Protocol.decodeControl(cases("control_out").first { it["name"] == name }["json"] as String)
 
     @Test
-    fun `link and pipeline decode as the vectors, and an unknown type is ignored`() {
-        assertEquals(4, cases("control_out").size)
+    fun `link, pipeline, loading and notice decode as the vectors, an unknown type is ignored`() {
+        assertEquals(6, cases("control_out").size)
         assertEquals(
             Protocol.Link(
                 state = Protocol.Link.PROBING,
@@ -200,6 +200,14 @@ class ProtocolTest {
                 runAhead = 0,
             ),
             controlOut("pipeline"),
+        )
+        assertEquals(
+            Protocol.Loading("booting", 0.98, "Starting the game", "4 s"),
+            controlOut("loading, booting"),
+        )
+        assertEquals(
+            Protocol.Notice("slow_connection", "Slow connection. Playing at a lower quality."),
+            controlOut("notice"),
         )
         assertNull(controlOut("unknown type"))
     }

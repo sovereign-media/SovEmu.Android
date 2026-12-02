@@ -3,26 +3,23 @@ package media.sovereign.sovemu.core
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.exp
-import kotlin.math.floor
 import media.sovereign.sovemu.core.graphql.fragment.StartFields
 import media.sovereign.sovemu.core.graphql.type.StartPhase
 
-// The loading screen while a game starts, as the web client's (SovEmu.Web/src/lib/launch.ts):
-// the server's phases (saving the last session, starting the emulator, opening the core, reading
-// the game) turned into one bar that only moves forward, then connecting, the worker's check of
-// the connection (#243), and the wait for the first picture, which the server cannot see.
-//
-// Reading the game is most of a slow start. When the server knows how much it will read the bar
-// is exact; when the core reads a disc itself it is not, and the bar eases towards the end of
-// that phase instead (always moving, never arriving) while the megabytes read count up.
+// The loading screen while a game starts (SovEmu's docs/GAMEPLAY.md, section 7): one bar from
+// the moment the game is begun to its first picture, worked out by the server so every client
+// shows the same. Before the game is ready it comes with each start status; once connected, in
+// the worker's `loading` messages. Only the stretch between the two is this app's own: it is
+// connecting, which only it can see.
 
 /** What the server says about a start (`beginSession`, then `startProgress`). */
 data class StartStatus(
     val phase: StartPhase,
-    val read: Double? = null,
-    val total: Double? = null,
-    val elapsedMs: Double = 0.0,
-    val phaseMs: Double = 0.0,
+    /** The loading bar: 0 to 1 along the whole start, what is happening, and how far. */
+    val fraction: Double = 0.0,
+    val label: String = "",
+    /** The megabytes read, the seconds waited, or why the start failed. */
+    val detail: String = "",
     val error: String? = null,
     /** The game, once [phase] is `READY`: what to connect to. */
     val session: SessionInfo? = null,
@@ -33,100 +30,50 @@ data class StartStatus(
     val iceServers: List<IceServer> = emptyList(),
 )
 
-fun StartFields.toStartStatus() =
-    StartStatus(phase, read, total, elapsedMs, phaseMs, error, session?.sessionFields, iceServers)
-
-/**
- * One line of the loading screen: [label], its [detail] (megabytes and seconds, or the error),
- * [fraction] 0..1 along the whole start.
- */
-data class LaunchView(val label: String, val detail: String, val fraction: Double)
-
-private class Phase(val from: Double, val to: Double, val label: String, val ease: Double)
-
-/** Each phase's share of the bar, and what it is called. */
-private val PHASES = mapOf(
-    StartPhase.STOPPING to Phase(0.0, 0.08, "Saving your last game", 3000.0),
-    StartPhase.LAUNCHING to Phase(0.08, 0.12, "Starting the emulator", 1000.0),
-    StartPhase.CORE to Phase(0.12, 0.18, "Loading the emulator", 1500.0),
-    StartPhase.CONTENT to Phase(0.18, 0.85, "Loading the game", 15000.0),
-    StartPhase.READY to Phase(0.85, 0.85, "Ready", 1.0),
-    StartPhase.FAILED to Phase(0.0, 0.0, "Could not start", 1.0),
+fun StartFields.toStartStatus() = StartStatus(
+    phase,
+    fraction,
+    label,
+    detail,
+    error,
+    session?.sessionFields,
+    iceServers,
 )
 
 /**
- * A phase a newer server knows and this app does not: named generically, the bar left where it
- * was.
+ * One line of the loading screen: [label], its [detail] (seconds waited, or why), [fraction]
+ * 0..1 along the whole start.
  */
-private val UNKNOWN_PHASE = Phase(0.0, 0.0, "Starting", 1.0)
-
-private const val MB = 1024.0 * 1024.0
-
-/** Megabytes as the web writes them: whole from 100 MB, else to one decimal (no trailing `.0`). */
-private fun mb(bytes: Double): String {
-    val x = if (bytes >= 100 * MB) floor(bytes / MB + 0.5) else floor(bytes / MB * 10 + 0.5) / 10
-    return if (x == floor(x)) x.toLong().toString() else String.format(Locale.ROOT, "%.1f", x)
-}
-
-fun describeStart(s: StartStatus): LaunchView {
-    val p = PHASES[s.phase] ?: UNKNOWN_PHASE
-    if (s.phase == StartPhase.FAILED) return LaunchView(p.label, s.error ?: "", 0.0)
-    val read = s.read
-    val total = s.total
-    val within = if (total != null && total > 0 && read != null) {
-        minOf(1.0, read / total)
-    } else {
-        1 - exp(-s.phaseMs / p.ease)
-    }
-    val parts = mutableListOf<String>()
-    if (s.phase == StartPhase.CONTENT && read != null && read > 0) {
-        parts += if (total != null && total != 0.0) {
-            "${mb(minOf(read, total))} of ${mb(total)} MB"
-        } else {
-            "${mb(read)} MB read"
-        }
-    }
-    val seconds = floor(s.elapsedMs / 1000).toLong()
-    if (seconds >= 3) parts += "$seconds s"
-    return LaunchView(p.label, parts.joinToString(" · "), p.from + (p.to - p.from) * within)
-}
+data class LaunchView(val label: String, val detail: String, val fraction: Double)
 
 /** After this long without a picture the wait says how to get out of it. */
 const val NO_PICTURE_HINT_MS = 20_000L
 
-/** Where the check of the connection takes the bar: from the session being ready to almost full. */
-private const val NETWORK_FROM = 0.85
-private const val NETWORK_TO = 0.97
+/** The client's connecting stretch of the bar (section 7): from the game being ready. */
+private const val CONNECTING_FROM = 0.85
+private const val CONNECTING_TO = 0.88
+
+/** Most of the way through the connecting stretch in a few of these. */
+private const val CONNECTING_EASE_MS = 3_000.0
+
+/** Seconds are shown once a wait has lasted this long. */
+private const val SECONDS_FROM_MS = 3_000L
 
 /**
- * The session is ready and this app is reaching it (ICE, then DTLS): nothing to show of the
- * game yet, and the worker's check of the connection comes once connected. "Reconnecting" once
- * an earlier connection was given up on ([attempt] > 0, [Reconnect]).
+ * The session is ready and this app is reaching it (ICE, then DTLS, then the control channel):
+ * nothing to show of the game yet, and the worker's `loading` comes once connected. Eased from
+ * 0.85 towards 0.88, never arriving; "Reconnecting" once an earlier connection was given up on
+ * ([attempt] > 0, [Reconnect]); the seconds once [waitedMs] reaches 3 s.
  */
 fun describeConnecting(waitedMs: Long, attempt: Int = 0): LaunchView {
-    val seconds = waitedMs / 1000
     val label = if (attempt > 0) "Reconnecting" else "Connecting"
-    val fraction = creep(NETWORK_FROM, CONNECTING_TO, waitedMs, CONNECTING_CREEP_MS)
-    return LaunchView(label, if (seconds >= 3) "$seconds s" else "", fraction)
+    val within = 1 - exp(-waitedMs.coerceAtLeast(0) / CONNECTING_EASE_MS)
+    return LaunchView(
+        label,
+        if (waitedMs >= SECONDS_FROM_MS) "${waitedMs / 1000} s" else "",
+        CONNECTING_FROM + (CONNECTING_TO - CONNECTING_FROM) * within,
+    )
 }
-
-/**
- * How far the bar creeps while connecting, and how fast: a little, so it never looks stuck,
- * and never into the check of the connection's stretch, which starts again from [NETWORK_FROM].
- */
-private const val CONNECTING_TO = 0.88
-private const val CONNECTING_CREEP_MS = 3_000.0
-
-/** Likewise while waiting for the first picture, which can take a BIOS's boot. */
-private const val PICTURE_TO = 0.995
-private const val PICTURE_CREEP_MS = 8_000.0
-
-/**
- * [from], eased towards [to] over [waitedMs]: most of the way in a few [creepMs], never quite
- * there, so a stretch whose end cannot be known still moves.
- */
-private fun creep(from: Double, to: Double, waitedMs: Long, creepMs: Double): Double =
-    from + (to - from) * (1 - exp(-waitedMs.coerceAtLeast(0) / creepMs))
 
 /** The loading screen once reconnecting has given up ([Reconnect]), as the web words it. */
 fun describeConnectionFailed(): LaunchView = LaunchView(
@@ -136,41 +83,22 @@ fun describeConnectionFailed(): LaunchView = LaunchView(
 )
 
 /**
- * The check of the player's connection before the stream starts (`link`, #243): the worker
- * sends no video meanwhile, so it runs between the session being ready and the first picture.
- * The bar follows its time against its budget. Where the player is shows in a chip of its own
- * ([networkLabel]).
+ * The worker's [loading] bar as shown: its label, fraction and detail, with this app's hint on
+ * how to get out appended once the game has been booting [waitedMs] without a picture.
  */
-fun describeLink(link: Protocol.Link): LaunchView {
-    val within = if (link.budgetMs > 0) {
-        minOf(1.0, link.elapsedMs.toDouble() / link.budgetMs)
+fun describeLoading(loading: Protocol.Loading, waitedMs: Long): LaunchView {
+    val booting = loading.stage == Protocol.Loading.BOOTING ||
+        loading.stage == Protocol.Loading.CONTINUING
+    val detail = if (booting && waitedMs >= NO_PICTURE_HINT_MS) {
+        listOf(loading.detail, NO_PICTURE_HINT).filter { it.isNotEmpty() }.joinToString(" · ")
     } else {
-        1.0
+        loading.detail
     }
-    return LaunchView(
-        "Checking your connection",
-        "",
-        NETWORK_FROM + (NETWORK_TO - NETWORK_FROM) * within,
-    )
+    return LaunchView(loading.label, detail, loading.fraction)
 }
 
-/**
- * The last stretch of a start, which the server cannot see: the session is ready (and the
- * connection checked), and the game has yet to draw its first picture (a console's BIOS boots
- * for seconds; a save is loaded once the game is up). The detail counts the wait. (Back, where
- * the web says Escape.)
- */
-fun describeFirstPicture(waitedMs: Long): LaunchView {
-    val seconds = waitedMs / 1000
-    val parts = mutableListOf<String>()
-    if (seconds >= 3) parts += "$seconds s"
-    if (waitedMs >= NO_PICTURE_HINT_MS) parts += "still no picture: Back opens the menu"
-    return LaunchView(
-        "Starting the game",
-        parts.joinToString(" · "),
-        creep(NETWORK_TO, PICTURE_TO, waitedMs, PICTURE_CREEP_MS),
-    )
-}
+/** The hint for a long wait for the first picture (Back, where the web says Escape). */
+const val NO_PICTURE_HINT = "still no picture: Back opens the menu"
 
 /**
  * The loading screen's background: a picture ([url], a server path), and how it is drawn:
@@ -231,12 +159,12 @@ object GameStart {
 
     /**
      * [error] (a failure to start, or a lost connection) wins; then the session starting
-     * ([ready] not yet), with the server's [progress] once it has said (a FAILED start shows its
-     * error); then, until [pictureShown], connecting until the worker's [link] check is heard
-     * from, the check while it is probing, and the wait for the picture, [waitedMs] since the
-     * session was ready. An older worker never sends a check: it reads "Connecting" until its
-     * picture, which comes at once. [attempt] counts the connections given up on so far
-     * ([Reconnect]); [connectionFailed]: reconnecting has given up before any picture.
+     * ([ready] not yet), with the server's [progress] once it has said (a FAILED start shows
+     * its label and why, without a bar); then, until [pictureShown], connecting until the
+     * worker's [loading] is heard from ([waitedMs] since this connection began), then what it
+     * says. [attempt] counts the connections given up on so far ([Reconnect]);
+     * [connectionFailed]: reconnecting has given up before any picture. [bar] is the server's
+     * last fraction before the game was ready.
      */
     fun screen(
         title: String,
@@ -246,7 +174,7 @@ object GameStart {
         ready: Boolean,
         pictureShown: Boolean,
         waitedMs: Long,
-        link: Protocol.Link? = null,
+        loading: Protocol.Loading? = null,
         attempt: Int = 0,
         connectionFailed: Boolean = false,
     ): StartScreen? {
@@ -256,19 +184,14 @@ object GameStart {
         }
         if (!ready) {
             progress ?: return StartScreen("Starting $title…", fraction = bar)
-            val view = describeStart(progress)
-            return if (progress.phase == StartPhase.FAILED) {
-                StartScreen(view.label, view.detail)
-            } else {
-                StartScreen(view.label, view.detail, bar)
+            if (progress.phase == StartPhase.FAILED) {
+                return StartScreen(progress.label, progress.error ?: progress.detail)
             }
+            return StartScreen(progress.label, progress.detail, bar)
         }
         if (pictureShown) return null
-        val view = when {
-            link == null -> describeConnecting(waitedMs, attempt)
-            link.probing -> describeLink(link)
-            else -> describeFirstPicture(waitedMs)
-        }
+        val view = loading?.let { describeLoading(it, waitedMs) }
+            ?: describeConnecting(waitedMs, attempt)
         return StartScreen(view.label, view.detail, view.fraction)
     }
 }

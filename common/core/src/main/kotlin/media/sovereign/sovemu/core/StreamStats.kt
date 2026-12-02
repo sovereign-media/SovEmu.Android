@@ -302,43 +302,24 @@ class StatsSampler {
 
 /**
  * A change in the stream's quality, as the player is told of it: one [line], and the glyph
- * before it ([icon]: `wifi-alert` and `wifi-up`, Sovereign's own, or `gauge` for a device that
- * fell behind).
+ * before it ([icon]: `wifi-alert` and `wifi-up`, Sovereign's own, or `gauge`).
  */
 data class QualityNotice(val line: String, val icon: String)
 
 /**
- * The notice for a change in the stream's quality between two pipeline messages, worded and
- * marked as Sovereign's step-down and step-up notices and the web client's: the bitrate the
- * worker tells the player of moved (it only does in steps worth telling); a fall that was the
- * [client]'s names it. Null when it has not, or when either side does not know it (the first
- * message, an older server).
+ * The worker's [notice] as shown: its line, and the icon its kind picks (section 5 of the
+ * contract): a weak signal for a slow connection, a rising one for a better one, a gauge for a
+ * device behind or a higher quality. A kind this app does not know shows its line alone.
  */
-fun qualityNotice(
-    before: Protocol.Pipeline?,
-    now: Protocol.Pipeline,
-    client: ClientKind,
-): QualityNotice? {
-    val was = before?.video?.kbps ?: 0
-    val current = now.video.kbps
-    if (was == 0 || current == 0 || was == current) return null
-    if (current < was) {
-        return if (now.video.limitedBy == "client") {
-            QualityNotice(
-                "This ${client.noun} is falling behind. Playing at a lower quality.",
-                "gauge",
-            )
-        } else {
-            QualityNotice("Slow connection. Playing at a lower quality.", "wifi-alert")
-        }
-    }
-    // Back up from a fall that was the device's: the connection had nothing to do with it.
-    return if (before?.video?.limitedBy == "client") {
-        QualityNotice("Playing at a higher quality.", "gauge")
-    } else {
-        QualityNotice("Connection improved. Playing at a higher quality.", "wifi-up")
-    }
-}
+fun qualityNotice(notice: Protocol.Notice): QualityNotice = QualityNotice(
+    notice.line,
+    when (notice.kind) {
+        "slow_connection" -> "wifi-alert"
+        "connection_improved" -> "wifi-up"
+        "device_behind", "higher_quality" -> "gauge"
+        else -> ""
+    },
+)
 
 /**
  * The overlay's rows on how the stream is made, after [StreamStats.rows]: the worker's

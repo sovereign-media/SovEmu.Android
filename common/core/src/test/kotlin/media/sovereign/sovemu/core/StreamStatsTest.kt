@@ -165,36 +165,14 @@ class StreamStatsTest {
         audio = Protocol.PipelineAudio(codec = "opus", sourceHz = 32040.0, kbps = 128),
     )
 
-    private fun at(kbps: Int, limitedBy: String = "") =
-        pipeline.copy(video = pipeline.video.copy(kbps = kbps, limitedBy = limitedBy))
-
     @Test
-    fun `a change in quality is said as Sovereign words it, with why it fell`() {
-        assertEquals(
-            QualityNotice("Connection improved. Playing at a higher quality.", "wifi-up"),
-            qualityNotice(at(5000), at(8400), ClientKind.TV),
-        )
-        assertEquals(
-            QualityNotice("Slow connection. Playing at a lower quality.", "wifi-alert"),
-            qualityNotice(at(5000), at(3300, "connection"), ClientKind.TV),
-        )
-        assertEquals(
-            QualityNotice("This TV is falling behind. Playing at a lower quality.", "gauge"),
-            qualityNotice(at(5000), at(800, "client"), ClientKind.TV),
-        )
-        // Up again after the device fell behind: the connection did not improve.
-        assertEquals(
-            QualityNotice("Playing at a higher quality.", "gauge"),
-            qualityNotice(at(800, "client"), at(5000), ClientKind.TV),
-        )
-    }
-
-    @Test
-    fun `nothing is said of the first message, an unchanged one, or a server that does not tell`() {
-        assertEquals(null, qualityNotice(null, at(5000), ClientKind.TV))
-        assertEquals(null, qualityNotice(at(5000), at(5000), ClientKind.TV))
-        assertEquals(null, qualityNotice(at(0), at(5000), ClientKind.TV))
-        assertEquals(null, qualityNotice(at(5000), at(0), ClientKind.TV))
+    fun `a notice shows the server's line with the icon its kind picks`() {
+        fun notice(kind: String) = qualityNotice(Protocol.Notice(kind, "line"))
+        assertEquals(QualityNotice("line", "wifi-alert"), notice("slow_connection"))
+        assertEquals(QualityNotice("line", "wifi-up"), notice("connection_improved"))
+        assertEquals(QualityNotice("line", "gauge"), notice("device_behind"))
+        assertEquals(QualityNotice("line", "gauge"), notice("higher_quality"))
+        assertEquals("a kind this app does not know: no icon", "", notice("later").icon)
     }
 
     @Test

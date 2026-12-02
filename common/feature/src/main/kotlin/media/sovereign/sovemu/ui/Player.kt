@@ -122,7 +122,6 @@ import media.sovereign.sovemu.core.LoadingBackground
 import media.sovereign.sovemu.core.MappingBook
 import media.sovereign.sovemu.core.PeerLink
 import media.sovereign.sovemu.core.PeerState
-import media.sovereign.sovemu.core.Protocol
 import media.sovereign.sovemu.core.QualityNotice
 import media.sovereign.sovemu.core.SAVE_SLOTS
 import media.sovereign.sovemu.core.SaveSlot
@@ -133,7 +132,6 @@ import media.sovereign.sovemu.core.StartStatus
 import media.sovereign.sovemu.core.StatsColumnText
 import media.sovereign.sovemu.core.StatsSampler
 import media.sovereign.sovemu.core.SystemSummary
-import media.sovereign.sovemu.core.describeStart
 import media.sovereign.sovemu.core.formatAgo
 import media.sovereign.sovemu.core.keepConnected
 import media.sovereign.sovemu.core.loadingBackground
@@ -419,18 +417,16 @@ fun PlayerScreen(
             }
         }
     }
-    // The worker changed the stream's quality (its pipeline says so): a notice for a moment.
-    // Its frame rate goes to the display, which may match it if it can do so seamlessly.
-    val clientKind = LocalClientKind.current
-    LaunchedEffect(stream, clientKind) {
+    // The stream's frame rate goes to the display, which may match it if it can do so
+    // seamlessly.
+    LaunchedEffect(stream) {
         val s = stream ?: return@LaunchedEffect
-        var before: Protocol.Pipeline? = null
-        s.pipeline.collect { now ->
-            now ?: return@collect
-            renderer.setFrameRate(now.video.fps)
-            qualityNotice(before, now, clientKind)?.let { quality = it }
-            before = now
-        }
+        s.pipeline.collect { now -> now?.let { renderer.setFrameRate(it.video.fps) } }
+    }
+    // The worker changed the stream's quality: its notice for a moment.
+    LaunchedEffect(stream) {
+        val s = stream ?: return@LaunchedEffect
+        s.notices.collect { quality = qualityNotice(it) }
     }
     LaunchedEffect(quality) {
         if (quality != null) {
@@ -445,8 +441,11 @@ fun PlayerScreen(
     LaunchedEffect(streamPicture) { if (streamPicture) pictured = true }
     val pictureShown = pictured || streamPicture
 
-    // The worker's check of the connection, which comes between connecting and the picture.
+    // The worker's check of the connection, for the network chip.
     val link by remember(stream) { stream?.link ?: flowOf(null) }
+        .collectAsStateWithLifecycle(null)
+    // The loading bar once connected, from the worker, until the first picture.
+    val loading by remember(stream) { stream?.loading ?: flowOf(null) }
         .collectAsStateWithLifecycle(null)
     LaunchedEffect(toast) {
         if (toast != null) {
@@ -486,7 +485,7 @@ fun PlayerScreen(
             ready = info != null,
             pictureShown,
             waitedMs,
-            link,
+            loading,
             reconnects,
             connectionFailed,
         )?.let {
