@@ -17,9 +17,11 @@ import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -190,7 +192,7 @@ class Stream(
     private val api: SovEmuApi,
     /** This app, named in the offer for the server's sessions page ([ClientEvents.clientName]). */
     private val client: String,
-    /** The session's own (`GameSession.iceServers`): the relay's credentials last a day. */
+    /** The start's own (`StartStatus.iceServers`): the relay's credentials last a day. */
     iceServers: List<IceServer>,
     private val controller: Controller,
     private val videoSink: VideoSink,
@@ -445,11 +447,24 @@ class Stream(
         }.createIceServer()
 
     /**
+     * The offer, made and set as soon as it is asked for ([prepare]), with ICE gathering under
+     * way: while the game loads, rather than after it is ready.
+     */
+    private val offered: Deferred<SessionDescription> by lazy { scope.async { makeOffer() } }
+
+    /** Starts the offer and ICE gathering now, before there is a session to send it to. */
+    fun prepare() {
+        offered.start()
+    }
+
+    /**
      * Offers this connection to [sessionId] (the complete offer, non-trickle: ICE gathered for
-     * at most 1.5 s) and takes the answer, then starts sending input.
+     * at most 1.5 s) and takes the answer, then starts sending input. Made ready by [prepare],
+     * or made now.
      */
     suspend fun connect(sessionId: String) {
-        val offer = withContext(compute) { makeOffer() }
+        val offer = offered.await()
+        // Long since complete when prepared while the game loaded.
         withTimeoutOrNull(1500) { iceGathered.await() }
         val local = pc.localDescription ?: offer
         // The screen as it is now: its mode can change between games.

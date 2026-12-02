@@ -268,21 +268,29 @@ fun PlayerScreen(
         }
     }
 
-    // The game's stream, once its session has started: built by the ViewModel (it holds the API)
-    // into this screen's video view, with the session's ICE servers. A connection that fails,
-    // stays disconnected or never connects is made again to the same session ([keepConnected]),
-    // up to Reconnect.ATTEMPTS times; only one that never recovers is reported, and ends the
-    // game. Every stream this screen built, closed with it (closing is idempotent): one finished
+    // The game's stream, once its session has started: built by the ViewModel (it holds the API
+    // and the start's ICE servers) into this screen's video view. A connection that fails, stays
+    // disconnected or never connects is made again to the same session ([keepConnected]), up to
+    // Reconnect.ATTEMPTS times; only one that never recovers is reported, and ends the game.
+    // Every stream this screen built, closed with it (closing is idempotent): one finished
     // building as the screen left is closed too.
     val built = remember { Collections.synchronizedList(mutableListOf<Stream>()) }
+    val newStream: suspend () -> Stream = {
+        model.stream(context, controller, renderer, { state ->
+            if (state == PeerState.CONNECTED) everConnected = true
+        }, built::add)
+    }
+    // The first connection is built as soon as the server has answered the start, its offer
+    // made and ICE gathered while the game loads: once the game is ready, only the offer's
+    // round trip is left.
+    val firstStream = remember { CompletableDeferred<Stream>() }
+    LaunchedEffect(Unit) { firstStream.complete(newStream()) }
     LaunchedEffect(info) {
         val session = info ?: return@LaunchedEffect
         keepConnected({ attempt ->
             reconnects = attempt
             if (attempt > 0 && pictured) toast = "Reconnecting…"
-            val s = model.stream(context, session, controller, renderer, { state ->
-                if (state == PeerState.CONNECTED) everConnected = true
-            }, built::add)
+            val s = if (attempt == 0) firstStream.await() else newStream()
             stream = s
             object : PeerLink {
                 override val state: StateFlow<PeerState> = s.peerState

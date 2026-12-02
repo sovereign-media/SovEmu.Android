@@ -24,12 +24,17 @@ data class StartStatus(
     val elapsedMs: Double = 0.0,
     val phaseMs: Double = 0.0,
     val error: String? = null,
-    /** The game, once [phase] is `READY`: what to connect to, with its ICE servers. */
+    /** The game, once [phase] is `READY`: what to connect to. */
     val session: SessionInfo? = null,
+    /**
+     * The ICE servers for this game's connections (the relay's credentials last a day), so
+     * the connection is made ready while the game loads.
+     */
+    val iceServers: List<IceServer> = emptyList(),
 )
 
 fun StartFields.toStartStatus() =
-    StartStatus(phase, read, total, elapsedMs, phaseMs, error, session?.sessionFields)
+    StartStatus(phase, read, total, elapsedMs, phaseMs, error, session?.sessionFields, iceServers)
 
 /**
  * One line of the loading screen: [label], its [detail] (megabytes and seconds, or the error),

@@ -27,7 +27,7 @@ object Protocol {
     private const val TYPE_STATE: Byte = 0x10
     private const val TYPE_ACK: Byte = 0x90.toByte()
     private const val STATE_HEADER = 11
-    private const val ACK_BYTES = 9
+    private const val ACK_BYTES = 13
 
     /** The longest control message either side sends (and the longest decoded). */
     const val MAX_CONTROL_BYTES = 16 * 1024
@@ -107,8 +107,12 @@ object Protocol {
         return buf.array()
     }
 
-    /** The worker took state [seq] into a frame whose video follows (`0x90`). */
-    data class Ack(val seq: Long, val clientTimeMs: Long)
+    /**
+     * The worker took state [seq] into emulated frame [frame], whose video follows (`0x90`).
+     * [frame] counts emulated frames, more than are shown while fast-forwarding or running
+     * ahead; this app does not use it.
+     */
+    data class Ack(val seq: Long, val clientTimeMs: Long, val frame: Long)
 
     /**
      * An ack's `client_time_ms`, read where it lies in [data] (from its position, which is left
@@ -126,7 +130,7 @@ object Protocol {
         if (bytes.size < ACK_BYTES || bytes[0] != TYPE_ACK) return null
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         fun u32(at: Int) = buf.getInt(at).toLong() and 0xffff_ffffL
-        return Ack(u32(1), u32(5))
+        return Ack(u32(1), u32(5), u32(9))
     }
 
     /**

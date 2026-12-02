@@ -34,12 +34,20 @@ class StartGameTest {
     }
 
     private fun status(phase: StartPhase, error: String? = null, session: SessionInfo? = null) =
-        StartStatus(phase, error = error, session = session)
+        StartStatus(phase, error = error, session = session, iceServers = ICE)
+
+    /** The ICE servers each start was given, as the connection is made ready with them. */
+    private val given = mutableListOf<List<IceServer>>()
 
     private suspend fun start(api: FakeStarts, seen: MutableList<StartPhase> = mutableListOf()) =
-        startGame(api, gameId = 7, startId = "start-id", slot = 0, onProgress = {
-            seen += it.phase
-        })
+        startGame(
+            api,
+            gameId = 7,
+            startId = "start-id",
+            slot = 0,
+            onProgress = { seen += it.phase },
+            onIceServers = { given += it },
+        )
 
     @Test
     fun `begins, then polls every 250 ms until ready, and returns its session`() = runTest {
@@ -59,7 +67,7 @@ class StartGameTest {
             seen,
         )
         assertEquals(3 * StartGameDefaults.POLL_MS, currentTime)
-        assertEquals("the ICE servers come with it", "turn:relay", SESSION.iceServers[0].urls[0])
+        assertEquals("the first answer's ICE servers, once", listOf(ICE), given)
     }
 
     @Test
@@ -95,6 +103,7 @@ class StartGameTest {
             listOf(status(StartPhase.CONTENT), status(StartPhase.READY, session = SESSION)),
         )
         assertSame(SESSION, start(api))
+        assertEquals("from the first look instead", listOf(ICE), given)
         // One the server never heard of fails with the begin's own error.
         val never = FakeStarts(IOException("timeout"), listOf(ApiException("NOT_FOUND", "start")))
         assertEquals("timeout", failure { start(never) }.message)
@@ -143,7 +152,7 @@ class StartGameTest {
             false,
             1,
             1,
-            listOf(IceServer(listOf("turn:relay"), "u", "c")),
         )
+        val ICE = listOf(IceServer(listOf("turn:relay"), "u", "c"))
     }
 }

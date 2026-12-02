@@ -34,6 +34,7 @@ import media.sovereign.sovemu.core.DisplayFilter
 import media.sovereign.sovemu.core.DisplayFiltersModel
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.GameDecoration
+import media.sovereign.sovemu.core.IceServer
 import media.sovereign.sovemu.core.MappingBook
 import media.sovereign.sovemu.core.PeerState
 import media.sovereign.sovemu.core.SaveSlot
@@ -98,11 +99,14 @@ class PlayerViewModel @AssistedInject constructor(
     /** Where the loading bar is, as the server's progress says (drawn only forward). */
     val bar: StateFlow<Double> = _bar.asStateFlow()
 
+    /** The game's ICE servers, from the server's first answer: every connection uses them. */
+    private val iceServers = CompletableDeferred<List<IceServer>>()
+
     /**
      * Started at once, and owned by the app: leaving now still stops it once it exists. Its
      * progress is polled meanwhile (as the web does); a failed poll keeps the last word.
      */
-    private val starting = sessions.start(game.id, startId, startedFrom) {
+    private val starting = sessions.start(game.id, startId, startedFrom, iceServers::complete) {
         _progress.value = it
         _bar.value = describeStart(it).fraction
     }
@@ -222,29 +226,35 @@ class PlayerViewModel @AssistedInject constructor(
     }
 
     /**
-     * Builds a connection to [session], drawing into [video] and sending [controller]'s input,
-     * with the session's ICE servers (the relay's credentials come with each game). WebRTC's
-     * peer connection is slow to build, so not on the main thread, and built whatever happens,
-     * so the caller can close it whatever happens.
+     * Builds a connection for this game, drawing into [video] and sending [controller]'s input,
+     * with the ICE servers the start gave (so it waits for the server's first answer), and its
+     * offer under way ([Stream.prepare]): the first while the game is still loading, to be
+     * connected once it is ready. WebRTC's peer connection is slow to build, so not on the main
+     * thread, and built whatever happens, so the caller can close it whatever happens.
      */
     suspend fun stream(
         context: Context,
-        session: SessionInfo,
         controller: Controller,
         video: VideoSink,
         onState: (PeerState) -> Unit,
         /** Told of the stream as soon as it exists, even if the caller has gone by then. */
         built: (Stream) -> Unit,
-    ): Stream = withContext(NonCancellable + Dispatchers.Default) {
-        Stream(
-            context,
-            api,
-            clientName,
-            session.iceServers,
-            controller,
-            video,
-            onState = onState,
-        ).also(built)
+    ): Stream {
+        val servers = iceServers.await()
+        return withContext(NonCancellable + Dispatchers.Default) {
+            Stream(
+                context,
+                api,
+                clientName,
+                servers,
+                controller,
+                video,
+                onState = onState,
+            ).also {
+                built(it)
+                it.prepare()
+            }
+        }
     }
 
     /** Draws this game's system with [filter] from now on, here and on every client. */

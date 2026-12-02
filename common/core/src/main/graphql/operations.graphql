@@ -91,11 +91,6 @@ fragment SessionFields on GameSession {
   connected
   discs
   disc
-  iceServers {
-    urls
-    username
-    credential
-  }
 }
 
 fragment StartFields on StartStatus {
@@ -107,6 +102,11 @@ fragment StartFields on StartStatus {
   error
   session {
     ...SessionFields
+  }
+  iceServers {
+    urls
+    username
+    credential
   }
 }
 

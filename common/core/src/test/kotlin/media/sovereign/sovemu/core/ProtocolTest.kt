@@ -55,7 +55,7 @@ class ProtocolTest {
             val bytes = hex(case["hex"])
             assertEquals(
                 "${case["name"]}",
-                Protocol.Ack(m["seq"].long(), m["client_time_ms"].long()),
+                Protocol.Ack(m["seq"].long(), m["client_time_ms"].long(), m["frame"].long()),
                 Protocol.decodeAck(bytes),
             )
             // Two bytes into a buffer, as a DataChannel may hand it over.
@@ -69,12 +69,12 @@ class ProtocolTest {
     @Test
     fun `anything but an ack is not read as one`() {
         val ack = hex(cases("state_ack").first()["hex"])
-        assertNull(Protocol.decodeAck(ack.copyOf(8)))
-        assertNull(Protocol.decodeAck(byteArrayOf(0x81.toByte()) + ack.copyOfRange(1, 9)))
+        assertNull(Protocol.decodeAck(ack.copyOf(12)))
+        assertNull(Protocol.decodeAck(byteArrayOf(0x81.toByte()) + ack.copyOfRange(1, 13)))
         assertEquals(-1L, Protocol.ackClientTimeMs(ByteBuffer.wrap(hex("10 01000000"))))
         // Unsigned: past 2^31 stays positive.
-        val big = Protocol.decodeAck(hex("90 ffffffff ffffffff"))
-        assertEquals(Protocol.Ack(0xffff_ffffL, 0xffff_ffffL), big)
+        val big = Protocol.decodeAck(hex("90 ffffffff ffffffff ffffffff"))
+        assertEquals(Protocol.Ack(0xffff_ffffL, 0xffff_ffffL, 0xffff_ffffL), big)
     }
 
     @Test

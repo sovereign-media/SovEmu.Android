@@ -7,6 +7,7 @@ import media.sovereign.sovemu.core.graphql.fragment.LayoutFields
 import media.sovereign.sovemu.core.graphql.fragment.MappingFields
 import media.sovereign.sovemu.core.graphql.fragment.SaveFields
 import media.sovereign.sovemu.core.graphql.fragment.SessionFields
+import media.sovereign.sovemu.core.graphql.fragment.StartFields
 import media.sovereign.sovemu.core.graphql.fragment.SystemFields
 import media.sovereign.sovemu.core.graphql.fragment.UserFields
 import media.sovereign.sovemu.core.graphql.type.BindingInput
@@ -25,8 +26,8 @@ typealias SessionInfo = SessionFields
 typealias User = UserFields
 typealias Cheat = CheatFields
 
-/** One STUN/TURN server of a game's session (`GameSession.iceServers`): an `RTCIceServer`. */
-typealias IceServer = SessionFields.IceServer
+/** One STUN/TURN server for a game's connections (`StartStatus.iceServers`): an `RTCIceServer`. */
+typealias IceServer = StartFields.IceServer
 
 /**
  * An API error. [code] is the GraphQL error's `extensions.code` (`UNAUTHENTICATED`,

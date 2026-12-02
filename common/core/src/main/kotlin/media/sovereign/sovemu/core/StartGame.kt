@@ -29,14 +29,18 @@ object StartGameDefaults {
 class StartFailed(message: String) : Exception(message)
 
 /**
- * Starts [gameId] as [startId] (from [slot], when given) and follows it until it is ready:
- * `beginSession`, then `startProgress` every [pollMs], each status told to [onProgress], until
- * `READY` (its session is returned) or `FAILED` (thrown as [StartFailed]). A look that fails
- * keeps the last word; a server that does not answer for [unansweredMs] ends it. A `beginSession`
+ * Starts [gameId] as [startId] (from [slot], when given) and follows it until it is ready
+ * (`docs/GAMEPLAY.md`, section 2): `beginSession`, then `startProgress` every [pollMs], each
+ * status told to [onProgress], until `READY` (its session is returned) or `FAILED` (thrown as
+ * [StartFailed]). The first answer's ICE servers go to [onIceServers], once, so the connection
+ * is made ready while the game loads.
+ *
+ * A look with no answer is tried again, for at most [unansweredMs] without one. A `beginSession`
  * whose answer was lost may still have started the game, so it is followed all the same, and its
- * error thrown only if the server does not know the start. Following a start to the end even
- * when the player has left lets the caller stop it as soon as it exists (`stopSession`) rather
- * than leave it to the server's idle timeout.
+ * error thrown if the server then does not know the start. An error the server answered ends the
+ * start, and so does `READY` without a session (another start replaced the game). Following a
+ * start to the end even when the player has left lets the caller stop it as soon as it exists
+ * (`stopSession`) rather than leave it to the server's idle timeout.
  */
 suspend fun startGame(
     api: StartService,
@@ -44,6 +48,7 @@ suspend fun startGame(
     startId: String,
     slot: Int? = null,
     onProgress: (StartStatus) -> Unit = {},
+    onIceServers: (List<IceServer>) -> Unit = {},
     pollMs: Long = StartGameDefaults.POLL_MS,
     unansweredMs: Long = StartGameDefaults.UNANSWERED_MS,
 ): SessionInfo {
@@ -60,8 +65,11 @@ suspend fun startGame(
         null
     }
     var unanswered = 0L
+    var answered = false
     while (true) {
         status?.let { s ->
+            if (!answered) onIceServers(s.iceServers)
+            answered = true
             onProgress(s)
             when (s.phase) {
                 StartPhase.READY ->
