@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -286,7 +287,8 @@ fun CoverCard(
  * A game's details in a panel on the right edge, over the grid (which never reflows for it):
  * artwork, facts, Continue / Start over or Play, the description, saves and play history. It
  * takes the focus when it opens (Continue, else Play) and keeps it until it closes: the grid
- * behind cannot be navigated meanwhile. Back closes it and the focus returns to the card.
+ * behind cannot be navigated meanwhile. The D-pad scrolls on past the last button to read the
+ * description, and back up to the title ([readingScroll]). Back closes it and the focus returns to the card.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -313,15 +315,19 @@ fun GamePanel(
         withFrameNanos { }
         runCatching { collections.requestFocus() }
     }
+    val scope = rememberCoroutineScope()
     SidePanel(game, onClose, first, modifier, trapFocus = trapFocus) { g ->
         Box {
             PanelArt(g, system)
             PanelClose(onClose, Modifier.align(Alignment.TopEnd))
         }
+        val scroll = rememberScrollState()
         Column(
             Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                // The D-pad reads on past the last button (the description, the history).
+                .readingScroll(scroll)
+                .verticalScroll(scroll)
                 .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -373,7 +379,13 @@ fun GamePanel(
                 }
                 g.esrb?.let { rating -> g.esrbBadgeUrl?.let { EsrbBadge(rating, it) } }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Back on the first buttons, the title above them shows again.
+            Row(
+                Modifier.onFocusChanged {
+                    if (it.hasFocus) scope.launch { scroll.animateScrollTo(0) }
+                },
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (auto) {
                     SovButton(
                         "Continue",

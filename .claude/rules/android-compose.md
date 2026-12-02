@@ -112,7 +112,7 @@ choices made for it, on purpose; change them only on purpose.
   and no short-name chip (`SystemBadge`). Search's heading sits on the line too, its field under
   it.
 - **A system is named by its name**, never its short-name chip, wherever a game is shown with
-  its system: the hero, the Continue playing panel, the screensaver, a card's caption ("Super
+  its system: the hero, a game's panel, the screensaver, a card's caption ("Super
   Nintendo · 2 hours ago"). The short name stays only as the stand-in on an art tile that has no
   art.
 - **Only Home draws under the dock** (`NavFrame(underNav = true)`), and only its artwork: a
@@ -133,10 +133,13 @@ choices made for it, on purpose; change them only on purpose.
   itself stops at the last game), sends Left off its first cell to the dock, and is entered on
   the game showing (`onEnter`), never the nearest cell. A phone's or tablet's hero keeps its
   buttons (*Details*), as Sovereign's phone hero does.
-- **Details open over Home; they never take the player away.** The hero's details, *Game
-  details* from a Continue playing card, and every game card in Home's rows open the game's
-  panel on Home (`GamePanelHost`, with `HomeViewModel` as its `GamePanelData`); Back closes it
+- **Details open over Home; they never take the player away.** The hero's details and every
+  game card in Home's rows (Continue playing too: no panel of its own) open the game's panel on
+  Home (`GamePanelHost`, with `HomeViewModel` as its `GamePanelData`); Back closes it
   onto what opened it. A system card opens its system's page.
+- **A panel's D-pad reads past its last button** (`Modifier.readingScroll`): Down with no button
+  left scrolls on through the description, Up scrolls back before it moves the focus, and the
+  first buttons bring the title back. A list scrolled only by the focus leaves text out of reach.
 
 ## Sources
 

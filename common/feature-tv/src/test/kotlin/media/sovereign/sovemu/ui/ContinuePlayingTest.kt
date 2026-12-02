@@ -1,14 +1,22 @@
 package media.sovereign.sovemu.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import media.sovereign.sovemu.Load
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.GameIndex
@@ -23,10 +31,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * A "Continue playing" card opens Home's own panel (where the player left off) rather than
- * starting the game or leaving Home: Continue takes the focus and resumes the auto save, Game
- * details goes on to the game's panel on its system's page, and Back closes it, giving the
- * focus back to the card. Back from that system page's panel lands in its grid, on the game.
+ * A "Continue playing" card opens the game's panel over Home, as every other card does, rather
+ * than starting the game or leaving Home: Continue takes the focus and resumes the auto save,
+ * and Back closes it, giving the focus back to the card. Back from a system page's panel lands
+ * in its grid, on the game. The D-pad reads the panel on past its last button, and back.
  */
 @Config(qualifiers = "w960dp-h540dp")
 @RunWith(RobolectricTestRunner::class)
@@ -68,10 +76,12 @@ class ContinuePlayingTest {
         GameFields.AutoSave(slot = 0, savedAt = 0.0, screenshotUrl = null, screenshotAspect = null)
 
     @Test
-    fun aContinueCardOpensHomesPanelWithContinueFocused() {
+    fun aContinueCardOpensTheGamesPanelWithContinueFocused() {
         home(game(id = 7, title = "Zelda", playCount = 3, autoSave = saved))
         openCard()
         rule.onNodeWithText("Continue").assertIsFocused()
+        rule.onNodeWithText("Start over").assertExists()
+        rule.onNodeWithText("Add to favourites").assertExists()
         rule.onNodeWithText("Played 3×", substring = true).assertExists()
         assertEquals(emptyList<Pair<String, Int?>>(), opened)
         assertEquals(emptyList<Pair<Int, Start>>(), played)
@@ -80,22 +90,36 @@ class ContinuePlayingTest {
         assertEquals(listOf(7 to Start.Continue), played)
     }
 
-    @Test
-    fun gameDetailsOpensTheGamesPanelHereAndBackReturnsToTheCard() {
-        home(game(id = 7, title = "Zelda", autoSave = saved))
-        openCard()
-        rule.onNodeWithText("Game details").performClick()
-        rule.waitForIdle()
-        // Home stays: the game's own panel opens over it.
-        assertEquals(emptyList<Pair<String, Int?>>(), opened)
-        assertEquals(emptyList<Pair<Int, Start>>(), played)
-        rule.onNodeWithText("Add to favourites").assertExists()
-        rule.onNodeWithText("Game details").assertDoesNotExist()
+    // The panel's texts merge into it (it is clickable): each is found in the unmerged tree.
+    private fun footer() =
+        rule.onNodeWithText("Not played yet", substring = true, useUnmergedTree = true)
 
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.waitForIdle()
-        rule.onNodeWithText("Add to favourites").assertDoesNotExist()
-        rule.onAllNodes(hasClickAction() and hasText("NES")).onFirst().assertIsFocused()
+    // The panel's title, after the card's caption.
+    private fun title() = rule.onAllNodesWithText("Zelda", useUnmergedTree = true).onLast()
+
+    @Test
+    fun theDpadReadsPastTheLastButtonAndBackToTheTitle() {
+        // Line by line: a test's text has no real font to wrap it.
+        val words = (1..40).joinToString("\n") { "line $it" }
+        home(game(id = 7, title = "Zelda", autoSave = saved, description = words))
+        openCard()
+        rule.onNodeWithText("Continue").assertIsFocused()
+        footer().assertIsNotDisplayed()
+        // Past the last row of buttons, Down scrolls on to the end of the panel.
+        repeat(12) {
+            rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+            rule.waitForIdle()
+        }
+        rule.onNodeWithText("Add to favourites").assertIsFocused()
+        footer().assertIsDisplayed()
+        title().assertIsNotDisplayed()
+        // Up scrolls back first, then moves the focus, and the title shows again.
+        repeat(12) {
+            rule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+            rule.waitForIdle()
+        }
+        rule.onNodeWithText("Continue").assertIsFocused()
+        title().assertIsDisplayed()
     }
 
     @Test
@@ -148,7 +172,7 @@ class ContinuePlayingTest {
         openCard()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
-        rule.onNodeWithText("Game details").assertDoesNotExist()
+        rule.onNodeWithText("Add to favourites").assertDoesNotExist()
         rule.onAllNodes(hasClickAction() and hasText("NES")).onFirst().assertIsFocused()
     }
 
