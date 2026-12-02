@@ -34,7 +34,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import media.sovereign.sovemu.core.Candidate
 import media.sovereign.sovemu.core.Capabilities
 import media.sovereign.sovemu.core.ChannelState
 import media.sovereign.sovemu.core.DecoderSetup
@@ -45,10 +44,12 @@ import media.sovereign.sovemu.core.InputPump
 import media.sovereign.sovemu.core.InputPumpDefaults
 import media.sovereign.sovemu.core.PeerState
 import media.sovereign.sovemu.core.Protocol
+import media.sovereign.sovemu.core.READ_STATS_TYPES
+import media.sovereign.sovemu.core.ReceiverStats
 import media.sovereign.sovemu.core.RecentRtts
 import media.sovereign.sovemu.core.ScreenMode
+import media.sovereign.sovemu.core.StatsEntry
 import media.sovereign.sovemu.core.StatsReading
-import media.sovereign.sovemu.core.VideoDecoder
 import media.sovereign.sovemu.core.gameConnection
 import media.sovereign.sovemu.core.graphql.type.ClientCapabilitiesInput
 import org.webrtc.DataChannel
@@ -352,14 +353,20 @@ class Stream(
     private val channel: DataChannel
     private val control: DataChannel
 
+    /** The video and audio receivers, asked for their own stats ([readStats]). */
+    private val videoReceiver: RtpReceiver
+    private val audioReceiver: RtpReceiver
+
     init {
         WebRtc.onDecoder = decoderListener
         WebRtc.onFrameEntered = frameEntered
         val recvOnly = RtpTransceiver.RtpTransceiverInit(
             RtpTransceiver.RtpTransceiverDirection.RECV_ONLY,
         )
-        pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recvOnly)
-        pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvOnly)
+        videoReceiver =
+            pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recvOnly).receiver
+        audioReceiver =
+            pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvOnly).receiver
         channel = pc.createDataChannel(
             Protocol.INPUT_CHANNEL,
             DataChannel.Init().apply {
@@ -530,75 +537,42 @@ class Stream(
         }
     }
 
+    /** Turns the receivers' reports into readings, the audio's kept between its reads. */
+    private val receiverStats = ReceiverStats()
+
     /**
-     * The connection's stats now (for the worker and the stats overlay); null once the stream
-     * is closed. Call it from the main thread, as [close] is: getStats on a disposed connection
-     * crashes in native code.
+     * The connection's stats now (for the worker and the stats overlay), from the video
+     * receiver's report and, every few readings, the audio receiver's ([ReceiverStats]); null
+     * once the stream is closed. Call it from the main thread, as [close] is: getStats on a
+     * disposed connection crashes in native code. The reports are read on [compute], not on
+     * WebRTC's thread.
      */
     suspend fun readStats(): StatsReading? {
-        if (closed.get()) return null
-        return suspendCancellableCoroutine { cont ->
-            pc.getStats { report -> cont.resume(reading(report)) }
+        val withAudio = receiverStats.wantsAudio()
+        val video = report(videoReceiver) ?: return null
+        val audio = if (withAudio) report(audioReceiver) ?: return null else null
+        return withContext(compute) {
+            receiverStats.reading(
+                (video.timestampUs / 1000).toLong(),
+                entries(video),
+                audio?.let(::entries),
+            )
         }
     }
 
-    private fun reading(report: RTCStatsReport): StatsReading {
-        val all = report.statsMap.values
-        fun Map<String, Any?>.num(key: String) = (this[key] as? Number)?.toDouble()
-        val video = all.firstOrNull {
-            it.type == "inbound-rtp" && it.members["kind"] == "video"
-        }?.members.orEmpty()
-        val audio = all.firstOrNull {
-            it.type == "inbound-rtp" && it.members["kind"] == "audio"
-        }?.members.orEmpty()
-        val playout = all.firstOrNull { it.type == "media-playout" }?.members.orEmpty()
-        // The pair the transport has selected, else the nominated one that succeeded (as the
-        // web's `selectedPair`).
-        val selected = all.firstOrNull {
-            it.type == "transport" && it.members["selectedCandidatePairId"] is String
-        }?.members?.get("selectedCandidatePairId") as? String
-        val pair = (
-            selected?.let { report.statsMap[it] } ?: all.firstOrNull {
-                it.type == "candidate-pair" && it.members["nominated"] == true &&
-                    it.members["state"] == "succeeded"
-            }
-            )?.members.orEmpty()
-        fun candidate(id: Any?): Candidate? {
-            val c = (id as? String)?.let { report.statsMap[it] }?.members ?: return null
-            val type = c["candidateType"] as? String ?: return null
-            return Candidate(type, c["protocol"] as? String, c["relayProtocol"] as? String)
+    /** [receiver]'s stats report, handed over as it is; null once the stream is closed. */
+    private suspend fun report(receiver: RtpReceiver): RTCStatsReport? {
+        if (closed.get()) return null
+        return suspendCancellableCoroutine { cont ->
+            pc.getStats(receiver) { report -> cont.resume(report) }
         }
-        return StatsReading(
-            atMs = (report.timestampUs / 1000).toLong(),
-            bytesReceived = video.num("bytesReceived") ?: 0.0,
-            jitterBufferDelay = video.num("jitterBufferDelay") ?: 0.0,
-            jitterBufferEmittedCount = video.num("jitterBufferEmittedCount") ?: 0.0,
-            totalDecodeTime = video.num("totalDecodeTime") ?: 0.0,
-            framesDecoded = video.num("framesDecoded") ?: 0.0,
-            framesPerSecond = video.num("framesPerSecond"),
-            width = video.num("frameWidth")?.toInt(),
-            height = video.num("frameHeight")?.toInt(),
-            packetsLost = (
-                (
-                    video.num(
-                        "packetsLost",
-                    ) ?: 0.0
-                    ) + (audio.num("packetsLost") ?: 0.0)
-                ).toLong(),
-            networkRttMs = pair.num("currentRoundTripTime")?.let { it * 1000 },
-            decoder = (video["decoderImplementation"] as? String)?.let {
-                VideoDecoder(it, video["powerEfficientDecoder"] as? Boolean)
-            },
-            framesDropped = video.num("framesDropped")?.toLong(),
-            audioJitterBufferDelay = audio.num("jitterBufferDelay") ?: 0.0,
-            audioJitterBufferTargetDelay = audio.num("jitterBufferTargetDelay") ?: 0.0,
-            audioJitterBufferEmittedCount = audio.num("jitterBufferEmittedCount") ?: 0.0,
-            audioPlayoutDelay = playout.num("totalPlayoutDelay") ?: 0.0,
-            audioPlayoutSamples = playout.num("totalSamplesCount") ?: 0.0,
-            local = candidate(pair["localCandidateId"]),
-            remote = candidate(pair["remoteCandidateId"]),
-        )
     }
+
+    /** The entries [ReceiverStats] reads, and no others. */
+    private fun entries(report: RTCStatsReport): List<StatsEntry> =
+        report.statsMap.values.mapNotNull { s ->
+            if (s.type in READ_STATS_TYPES) StatsEntry(s.id, s.type, s.members) else null
+        }
 
     /**
      * This client's view of the stream, for the worker ([StreamStats.encode]), once a second:

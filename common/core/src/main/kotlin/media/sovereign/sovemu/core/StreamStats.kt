@@ -43,6 +43,11 @@ data class StatsReading(
     /** The selected candidate pair's two ends; null before ICE has chosen one. */
     val local: Candidate? = null,
     val remote: Candidate? = null,
+    /**
+     * The audio fields were read now; false: they are the last ones read ([ReceiverStats]
+     * reads the audio receiver less often), and its delays are kept as they were.
+     */
+    val audioFresh: Boolean = true,
 )
 
 /**
@@ -220,6 +225,12 @@ data class StreamStats(
 class StatsSampler {
     private var last: StatsReading? = null
 
+    /** The last reading with fresh audio, and the audio delays it gave. */
+    private var lastAudio: StatsReading? = null
+    private var audioBufferMs: Double? = null
+    private var audioTargetMs: Double? = null
+    private var audioPlayoutMs: Double? = null
+
     /**
      * [inputRtts]: the recent input round trips in ms, in any order; [inputToFrameMs]: the
      * measured button→frame ([FrameLatency.medianMs]).
@@ -232,10 +243,34 @@ class StatsSampler {
         val prev = last
         last = now
         val sorted = inputRtts.sorted()
-        fun perFrame(total: (StatsReading) -> Double, count: (StatsReading) -> Double): Double? {
-            prev ?: return null
-            val n = count(now) - count(prev)
-            return if (n > 0) (total(now) - total(prev)) / n * 1000 else null
+        fun perFrame(
+            total: (StatsReading) -> Double,
+            count: (StatsReading) -> Double,
+            since: StatsReading? = prev,
+        ): Double? {
+            since ?: return null
+            val n = count(now) - count(since)
+            return if (n > 0) (total(now) - total(since)) / n * 1000 else null
+        }
+        if (now.audioFresh) {
+            // Over the time since the audio was last read, which may be several readings ago.
+            val since = lastAudio
+            lastAudio = now
+            audioBufferMs = perFrame(
+                StatsReading::audioJitterBufferDelay,
+                StatsReading::audioJitterBufferEmittedCount,
+                since,
+            )
+            audioTargetMs = perFrame(
+                StatsReading::audioJitterBufferTargetDelay,
+                StatsReading::audioJitterBufferEmittedCount,
+                since,
+            )
+            audioPlayoutMs = perFrame(
+                StatsReading::audioPlayoutDelay,
+                StatsReading::audioPlayoutSamples,
+                since,
+            )
         }
         val seconds = prev?.let { (now.atMs - it.atMs) / 1000.0 }?.takeIf { it > 0 }
         return StreamStats(
@@ -257,18 +292,9 @@ class StatsSampler {
             decoder = now.decoder,
             inputToFrameMs = inputToFrameMs,
             framesDropped = now.framesDropped,
-            audioBufferMs = perFrame(
-                StatsReading::audioJitterBufferDelay,
-                StatsReading::audioJitterBufferEmittedCount,
-            ),
-            audioTargetMs = perFrame(
-                StatsReading::audioJitterBufferTargetDelay,
-                StatsReading::audioJitterBufferEmittedCount,
-            ),
-            audioPlayoutMs = perFrame(
-                StatsReading::audioPlayoutDelay,
-                StatsReading::audioPlayoutSamples,
-            ),
+            audioBufferMs = audioBufferMs,
+            audioTargetMs = audioTargetMs,
+            audioPlayoutMs = audioPlayoutMs,
             path = clientPath(now.local),
         )
     }
