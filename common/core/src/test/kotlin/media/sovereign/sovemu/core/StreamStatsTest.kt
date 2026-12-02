@@ -449,4 +449,19 @@ class StreamStatsTest {
             full.takeLast(2),
         )
     }
+
+    @Test
+    fun `the overlay's columns are one text of labels and one of values each`() {
+        val rows = listOf("A" to "1 ms", "Bee" to "2", "C" to "three", "D" to "4", "E" to "5")
+        val (first, second) = statsColumns(rows)
+        assertEquals("A\nBee\nC", first.labels)
+        assertEquals("1 ms\n2\nthree", first.values)
+        assertEquals(listOf("A", "Bee", "C"), first.lines)
+        assertEquals(StatsColumnText("D\nE", "4\n5", listOf("D", "E")), second)
+        // A refresh with new values keeps the labels' text as it was.
+        val next = statsColumns(rows.map { it.first to "x" })
+        assertEquals(first.labels, next[0].labels)
+        assertEquals("x\nx\nx", next[0].values)
+        assertEquals(StatsColumnText("", "", emptyList()), statsColumns(listOf("A" to "1"))[1])
+    }
 }

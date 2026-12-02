@@ -413,3 +413,22 @@ internal fun percentile(sorted: List<Long>, p: Int): Long? {
     val rank = ceil(p / 100.0 * sorted.size).toInt().coerceIn(1, sorted.size)
     return sorted[rank - 1]
 }
+
+/**
+ * One column of the stats overlay: its [labels] and its [values], each one text of a line per
+ * row, so a refresh lays out one text per column rather than one per row; and each line's label
+ * ([lines]), for the graph's key beside it. The labels change only when the set of rows does.
+ */
+data class StatsColumnText(val labels: String, val values: String, val lines: List<String>)
+
+/** The overlay's [rows] in two columns, the first filled top to bottom, then the second. */
+fun statsColumns(rows: List<Pair<String, String>>): List<StatsColumnText> {
+    val half = (rows.size + 1) / 2
+    return listOf(rows.subList(0, half), rows.subList(half, rows.size)).map { column ->
+        StatsColumnText(
+            labels = column.joinToString("\n") { it.first },
+            values = column.joinToString("\n") { it.second },
+            lines = column.map { it.first },
+        )
+    }
+}
