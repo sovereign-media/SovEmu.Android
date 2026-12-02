@@ -1,6 +1,5 @@
 package media.sovereign.sovemu.core
 
-import java.nio.ByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -14,14 +13,20 @@ class RecentRttsTest {
     }
 
     @Test
-    fun `an ack's time is read in place, and anything else is not an ack`() {
-        // Seq 7, client time 1000, frame 42, two bytes into the buffer.
-        val ack = byteArrayOf(0x81.toByte(), 1, 7, 0, 0, 0, 0xe8.toByte(), 3, 0, 0, 42, 0, 0, 0)
-        val data = ByteBuffer.wrap(byteArrayOf(9, 9) + ack)
-        data.position(2)
-        assertEquals(1000L, Protocol.ackClientTimeMs(data))
-        assertEquals("the position is left alone", 2, data.position())
-        assertEquals(Protocol.decodeAck(ack)?.clientTimeMs, 1000L)
-        assertEquals(-1L, Protocol.ackClientTimeMs(ByteBuffer.wrap(byteArrayOf(0x82.toByte(), 1))))
+    fun `keeps sixty by default`() {
+        val rtts = RecentRtts()
+        repeat(100) { rtts.add(it.toLong()) }
+        assertEquals(60, rtts.toList().size)
+    }
+
+    @Test
+    fun `an ack's round trip wraps with the clock, and ten seconds or more is ignored`() {
+        val rtts = RecentRtts()
+        rtts.ack(sentMs = 1_000, nowMs = 1_021)
+        // Sent just before the 32-bit clock wrapped.
+        rtts.ack(sentMs = 0xffff_fff0L, nowMs = 4)
+        rtts.ack(sentMs = 0, nowMs = RecentRtts.MAX_MS)
+        rtts.ack(sentMs = 50, nowMs = 40)
+        assertEquals(listOf(21L, 20L), rtts.toList())
     }
 }

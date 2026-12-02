@@ -25,6 +25,9 @@ typealias SessionInfo = SessionFields
 typealias User = UserFields
 typealias Cheat = CheatFields
 
+/** One STUN/TURN server of a game's session (`GameSession.iceServers`): an `RTCIceServer`. */
+typealias IceServer = SessionFields.IceServer
+
 /**
  * An API error. [code] is the GraphQL error's `extensions.code` (`UNAUTHENTICATED`,
  * `FORBIDDEN`, `NOT_FOUND`, …), or `HTTP_<status>` when the server answered with no GraphQL
@@ -127,32 +130,6 @@ fun SystemSummary.badge(): String? = when {
  */
 fun groupByMaker(systems: List<SystemSummary>): List<Pair<String, List<SystemSummary>>> =
     systems.groupBy { it.manufacturer }.toList()
-
-/** One STUN/TURN server, from `clientConfig.iceServers` (JSON `RTCIceServer`s). */
-data class IceServer(
-    val urls: List<String>,
-    val username: String? = null,
-    val credential: String? = null,
-)
-
-/** `clientConfig.iceServers` (the JSON scalar, as Apollo hands it over: lists and maps). */
-fun iceServers(json: Any?): List<IceServer> = (json as? List<*>).orEmpty().mapNotNull { entry ->
-    val s = entry as? Map<*, *> ?: return@mapNotNull null
-    val urls = when (val u = s["urls"]) {
-        is String -> listOf(u)
-        is List<*> -> u.filterIsInstance<String>()
-        else -> emptyList()
-    }
-    if (urls.isEmpty()) {
-        null
-    } else {
-        IceServer(
-            urls,
-            s["username"] as? String,
-            s["credential"] as? String,
-        )
-    }
-}
 
 // --- Controllers ------------------------------------------------------------------------------
 

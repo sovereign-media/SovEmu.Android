@@ -157,44 +157,45 @@ data class StreamStats(
     ).joinToString(" ")
 
     /**
-     * The worker's `client stats` message, sent every second while playing (the worker lowers
-     * the bitrate for a client that is not keeping up, and logs it): these values, the client
-     * ([client], `android 0.1.0 (Pixel 7, Android 14)`), whether TV game mode was asked for and
-     * the low-latency Wi-Fi lock is held, the decoder ([decoderName]) and the path
-     * ([clientPath]), in SovEmu.Protocol's `ClientStats` order. Sent from the moment the channel
+     * The worker's `stats` message, sent on the control channel every second while connected
+     * (the worker lowers the bitrate for a client that is not keeping up, and logs it): these
+     * values in the contract's order, unknown ones left out. Sent from the moment the channel
      * opens, before any video: the worker checks the connection first (#243), and needs the
-     * round trip and the relay's transport, which only this client can tell, to judge it.
+     * round trip and the relay's transport ([path]), which only this client can tell, to judge
+     * it. What rarely changes goes in [facts] instead, and the client's name with its offer.
      */
-    fun encode(
-        client: String,
-        gameMode: Boolean?,
-        wifiLock: Boolean?,
-        setup: DecoderSetup? = null,
-    ): ByteArray {
+    fun encode(): String = Protocol.encodeStats(
+        listOf(
+            "fps" to fps,
+            "frames_dropped" to framesDropped,
+            "decode_ms" to decodeMs,
+            "net_rtt_ms" to networkRttMs,
+            "path" to path,
+            "packets_lost" to packetsLost,
+            "jitter_ms" to jitterBufferMs,
+            "kbps" to kbps,
+            "width" to width,
+            "height" to height,
+            "input_rtt_p50_ms" to inputRttP50Ms,
+            "input_rtt_p95_ms" to inputRttP95Ms,
+            "input_to_frame_ms" to inputToFrameMs,
+            "estimate_ms" to estimateMs,
+        ),
+    )
+
+    /**
+     * This client's `facts` as this sample sees them: the decoder ([setup], or the software
+     * one the stats name) and whether it decodes in low-latency mode, whether TV game mode took
+     * ([gameMode]) and the low-latency Wi-Fi lock is held ([wifiLock]). Sent when they change.
+     */
+    fun facts(gameMode: Boolean?, wifiLock: Boolean?, setup: DecoderSetup? = null): Protocol.Facts {
         val software = softwareDecoder(setup)
-        return Protocol.encodeStats(
-            listOf(
-                "client" to client,
-                "estimate_ms" to estimateMs,
-                "input_to_frame_ms" to inputToFrameMs,
-                "input_rtt_p50_ms" to inputRttP50Ms,
-                "input_rtt_p95_ms" to inputRttP95Ms,
-                "net_rtt_ms" to networkRttMs,
-                "jitter_ms" to jitterBufferMs,
-                "decode_ms" to decodeMs,
-                "width" to width,
-                "height" to height,
-                "fps" to fps,
-                "kbps" to kbps,
-                "packets_lost" to packetsLost,
-                "frames_dropped" to framesDropped,
-                "game_mode" to gameMode,
-                "wifi_lock" to wifiLock,
-                // A software decoder has no low-latency mode to report.
-                "low_latency_decode" to if (software != null) null else setup?.lowLatency,
-                "decoder" to (software?.implementation ?: setup?.codec),
-                "path" to path,
-            ),
+        return Protocol.Facts(
+            decoder = software?.implementation ?: setup?.codec,
+            // A software decoder has no low-latency mode to report.
+            lowLatencyDecode = if (software != null) null else setup?.lowLatency,
+            gameMode = gameMode,
+            wifiLock = wifiLock,
         )
     }
 

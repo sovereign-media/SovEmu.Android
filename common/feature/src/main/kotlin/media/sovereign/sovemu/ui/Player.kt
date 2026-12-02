@@ -268,28 +268,21 @@ fun PlayerScreen(
         }
     }
 
-    // The game's stream, once its session has started: built by the ViewModel (it holds the API
-    // and the ICE servers) into this screen's video view. A connection that fails, stays
-    // disconnected or never connects is made again to the same session ([keepConnected]), up to
-    // Reconnect.ATTEMPTS times; only one that never recovers is reported, and ends the game.
-    // Every stream this screen built, closed with it (closing is idempotent): one finished
+    // The game's stream, once its session has started: built by the ViewModel (it holds the API)
+    // into this screen's video view, with the session's ICE servers. A connection that fails,
+    // stays disconnected or never connects is made again to the same session ([keepConnected]),
+    // up to Reconnect.ATTEMPTS times; only one that never recovers is reported, and ends the
+    // game. Every stream this screen built, closed with it (closing is idempotent): one finished
     // building as the screen left is closed too.
     val built = remember { Collections.synchronizedList(mutableListOf<Stream>()) }
-    val newStream: suspend () -> Stream = {
-        model.stream(context, controller, renderer, { webrtc ->
-            if (webrtc == PeerConnection.PeerConnectionState.CONNECTED) everConnected = true
-        }, built::add)
-    }
-    // The first connection is built as the screen opens, its offer made and ICE gathered while
-    // the game loads: once the game is ready, only the offer's round trip is left.
-    val firstStream = remember { CompletableDeferred<Stream>() }
-    LaunchedEffect(Unit) { firstStream.complete(newStream()) }
     LaunchedEffect(info) {
         val session = info ?: return@LaunchedEffect
         keepConnected({ attempt ->
             reconnects = attempt
             if (attempt > 0 && pictured) toast = "Reconnecting…"
-            val s = if (attempt == 0) firstStream.await() else newStream()
+            val s = model.stream(context, session, controller, renderer, { state ->
+                if (state == PeerState.CONNECTED) everConnected = true
+            }, built::add)
             stream = s
             object : PeerLink {
                 override val state: StateFlow<PeerState> = s.peerState
@@ -354,7 +347,6 @@ fun PlayerScreen(
         val sampler = StatsSampler()
         var loggedMatch: FrameLatency.Match? = null
         var audioTick = 0
-        val client = model.clientName
         // Counted again from each new connection, as the web does; a long wait adds a hint.
         val since = SystemClock.uptimeMillis()
         var lastFrames = renderer.frames
@@ -385,7 +377,8 @@ fun PlayerScreen(
             // each second, since the display can change (another HDMI input, another TV).
             val gameModeState =
                 GameModeState.of(minimalPostProcessingSupported(context))
-            s.sendStats(sample.encode(client, gameModeState.applied, wifiLock.value, setup))
+            s.sendFacts(sample.facts(gameModeState.applied, wifiLock.value, setup))
+            s.sendStats(sample.encode())
             // The audio's delays, every ten seconds, overlay or not.
             if (++audioTick % 10 == 0) sample.audioLogfmt()?.let { Log.i(STATS_TAG, it) }
             if (!showStats) continue

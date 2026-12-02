@@ -273,47 +273,55 @@ class StreamStatsTest {
     }
 
     @Test
-    fun `the stats message carries the measurement and the decoder only when known`() {
-        fun json(stats: StreamStats, decoder: DecoderSetup?) =
-            String(stats.encode("app", true, true, decoder).let { it.copyOfRange(2, it.size) })
+    fun `the stats message carries the measurement only when known, and no facts`() {
         val unknown = StatsSampler().sample(reading(0), emptyList())
-        assertEquals(false, json(unknown, null).contains("input_to_frame_ms"))
-        assertEquals(false, json(unknown, null).contains("decoder"))
-        assertEquals(false, json(unknown, null).contains("low_latency_decode"))
+        assertEquals(false, unknown.encode().contains("input_to_frame_ms"))
         val known = StatsSampler().sample(reading(0), emptyList(), inputToFrameMs = 41)
+        // The facts go on their own, and the client's name with the offer.
         assertEquals(
-            """{"client":"app","input_to_frame_ms":41,"net_rtt_ms":4.3,"width":256,""" +
-                """"height":240,"fps":60,"packets_lost":3,"game_mode":true,"wifi_lock":true,""" +
-                """"low_latency_decode":false,"decoder":"c2.amlogic.avc.decoder"}""",
-            json(known, DecoderSetup("c2.amlogic.avc.decoder", "video/avc", emptyList())),
+            """{"type":"stats","fps":60,"net_rtt_ms":4.3,"packets_lost":3,"width":256,""" +
+                """"height":240,"input_to_frame_ms":41}""",
+            known.encode(),
+        )
+    }
+
+    @Test
+    fun `the facts carry the decoder and its mode once known, game mode and the Wi-Fi lock`() {
+        val sample = StatsSampler().sample(reading(0), emptyList())
+        assertEquals(Protocol.Facts(gameMode = true, wifiLock = false), sample.facts(true, false))
+        assertEquals(
+            Protocol.Facts("c2.amlogic.avc.decoder", false, true, true),
+            sample.facts(
+                true,
+                true,
+                DecoderSetup("c2.amlogic.avc.decoder", "video/avc", emptyList()),
+            ),
         )
         assertEquals(
             true,
-            json(known, DecoderSetup("c2.qti.avc.decoder", "video/avc", listOf("low-latency")))
-                .contains(""""low_latency_decode":true"""),
+            sample.facts(
+                null,
+                null,
+                DecoderSetup("c2.qti.avc.decoder", "video/avc", listOf("low-latency")),
+            ).lowLatencyDecode,
         )
     }
 
     @Test
     fun `a software decoder is reported by its own name, from the start or after a fallback`() {
-        fun json(reading: StatsReading, setup: DecoderSetup?): String {
-            val bytes = StatsSampler().sample(reading, emptyList()).encode("app", null, null, setup)
-            return String(bytes.copyOfRange(2, bytes.size))
-        }
+        fun facts(reading: StatsReading, setup: DecoderSetup?) =
+            StatsSampler().sample(reading, emptyList()).facts(null, null, setup)
         val libvpx = reading(0).copy(decoder = VideoDecoder("libvpx", false))
         // Never a hardware decoder: no setup, the stats' name.
-        assertEquals(true, json(libvpx, null).endsWith(""""decoder":"libvpx"}"""))
+        assertEquals(Protocol.Facts(decoder = "libvpx"), facts(libvpx, null))
         // The hardware decoder failed mid-stream: its setup stays, but the stats know better.
         val hardware = DecoderSetup("c2.qti.vp8.decoder", "video/x-vnd.on2.vp8", listOf("x"))
-        val fellBack = json(libvpx, hardware)
-        assertEquals(true, fellBack.endsWith(""""decoder":"libvpx"}"""))
-        assertEquals(false, fellBack.contains("low_latency_decode"))
+        assertEquals(Protocol.Facts(decoder = "libvpx"), facts(libvpx, hardware))
         // Still on the hardware decoder: its own name and mode.
         val onHardware = reading(0).copy(decoder = VideoDecoder("MediaCodecVideoDecoder", true))
         assertEquals(
-            true,
-            json(onHardware, hardware)
-                .endsWith(""""low_latency_decode":true,"decoder":"c2.qti.vp8.decoder"}"""),
+            Protocol.Facts(decoder = "c2.qti.vp8.decoder", lowLatencyDecode = true),
+            facts(onHardware, hardware),
         )
     }
 
@@ -386,10 +394,9 @@ class StreamStatsTest {
             remote = host,
         )
         val sample = StatsSampler().sample(probing, emptyList())
-        val json = String(sample.encode("app", null, null).let { it.copyOfRange(2, it.size) })
         assertEquals(
-            """{"client":"app","net_rtt_ms":24,"packets_lost":0,"path":"relay-tcp"}""",
-            json,
+            """{"type":"stats","net_rtt_ms":24,"path":"relay-tcp","packets_lost":0}""",
+            sample.encode(),
         )
     }
 
