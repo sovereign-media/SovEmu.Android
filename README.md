@@ -41,15 +41,30 @@ and packages WebRTC only for `arm64-v8a` and the `x86_64` emulator; add `-Pabi=a
 build, a branch switch or a new worktree reuses what an earlier build compiled. Keep the release
 build below for using the app and for judging its speed.
 
-To use the app, install the release build: R8 makes Compose several times faster than a debug
-build, which matters on a TV. It is signed with the debug key so it sideloads over a debug
-install. A sideloaded app starts out interpreted; compile it with its bundled profiles once:
+To use the app, install a release from the
+[releases page](https://github.com/sovereign-media/SovEmu.Android/releases): R8 makes Compose
+several times faster than a debug build, which matters on a TV. The debug build is an app of its
+own (`….debug`, "SovEmu Debug"), so it installs beside the release and never over it.
+
+A release build of your own is signed with the release key if `~/.gradle/gradle.properties`
+names it (`sovemu.keystore`, `sovemu.keystore.password`, `sovemu.key.alias`,
+`sovemu.key.password`), so it installs over a published release; otherwise with the debug key,
+and it can't. A sideloaded app starts out interpreted; compile it with its bundled profiles once:
 
 ```bash
 ./gradlew :apps:firetv:assembleRelease          # or :apps:androidtv, :apps:mobile
 adb install -r apps/firetv/build/outputs/apk/release/firetv-release.apk
 adb shell cmd package compile -f -m speed-profile media.sovereign.sovemu.firetv
 ```
+
+### Releases
+
+Tag a commit on `main` `vX.Y.Z-rc.N` to cut a release candidate, then tag the same commit `vX.Y.Z`
+to release it; tags never move, so a bad candidate is fixed by the next `-rc.N`. `release.yml`
+builds the three apps stamped with the tag's version, one APK per ABI (`arm64-v8a`,
+`armeabi-v7a`, `x86_64`, `x86`; the Fire TV app ARM only) and a universal one each, signed with
+the release key, and publishes them on a GitHub release whose notes list the pull requests merged
+since the previous release.
 
 ### The API schema
 
