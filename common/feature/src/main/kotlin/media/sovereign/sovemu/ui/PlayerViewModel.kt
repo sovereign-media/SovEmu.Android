@@ -223,6 +223,8 @@ class PlayerViewModel @AssistedInject constructor(
                 attempt { api.loadState(session.id, how.slot) }
                     .onFailure { e -> _notice.value = "Could not load: ${e.message}" }
             }
+            // The disc the game started on, which need not be the first (SovEmu#365).
+            _disc.value = session.disc
             _session.value = session
         } catch (e: CancellationException) {
             throw e

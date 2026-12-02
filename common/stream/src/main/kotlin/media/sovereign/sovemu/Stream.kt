@@ -179,8 +179,8 @@ private const val AUDIO_BUFFER_MAX_PACKETS = 6
 
 /**
  * A connection to one game session: receive-only video and audio, plus the unordered,
- * no-retransmit `input` DataChannel. Signalling is one POST of the complete offer (non-trickle),
- * exactly as the web client does.
+ * no-retransmit `input` DataChannel. Signalling is one `sessionOffer` mutation carrying the
+ * complete offer (non-trickle), whose result is the answer, exactly as the web client does.
  */
 class Stream(
     context: Context,
