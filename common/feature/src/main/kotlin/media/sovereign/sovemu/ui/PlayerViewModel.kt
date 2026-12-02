@@ -11,8 +11,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,8 +34,9 @@ import media.sovereign.sovemu.core.DisplayFilter
 import media.sovereign.sovemu.core.DisplayFiltersModel
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.GameDecoration
-import media.sovereign.sovemu.core.InputSequence
+import media.sovereign.sovemu.core.IceServer
 import media.sovereign.sovemu.core.MappingBook
+import media.sovereign.sovemu.core.PeerState
 import media.sovereign.sovemu.core.SaveSlot
 import media.sovereign.sovemu.core.SessionInfo
 import media.sovereign.sovemu.core.StartStatus
@@ -45,7 +44,6 @@ import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.attempt
 import media.sovereign.sovemu.core.describeStart
 import media.sovereign.sovemu.core.newStartId
-import org.webrtc.PeerConnection
 import org.webrtc.VideoSink
 
 /**
@@ -80,9 +78,6 @@ class PlayerViewModel @AssistedInject constructor(
      */
     private val startedFrom = (start as? Start.FromSlot)?.slot
 
-    /** Started at once, and owned by the app: leaving now still stops it once it exists. */
-    private val starting = sessions.start(game.id, startId, startedFrom)
-
     /** The mappings in force for this system and for all, read as the game starts. */
     val book = MappingBook(system.id)
 
@@ -103,6 +98,18 @@ class PlayerViewModel @AssistedInject constructor(
 
     /** Where the loading bar is, as the server's progress says (drawn only forward). */
     val bar: StateFlow<Double> = _bar.asStateFlow()
+
+    /** The game's ICE servers, from the server's first answer: every connection uses them. */
+    private val iceServers = CompletableDeferred<List<IceServer>>()
+
+    /**
+     * Started at once, and owned by the app: leaving now still stops it once it exists. Its
+     * progress is polled meanwhile (as the web does); a failed poll keeps the last word.
+     */
+    private val starting = sessions.start(game.id, startId, startedFrom, iceServers::complete) {
+        _progress.value = it
+        _bar.value = describeStart(it).fraction
+    }
 
     private val _choice = MutableStateFlow<CompletableDeferred<Start>?>(null)
 
@@ -152,10 +159,6 @@ class PlayerViewModel @AssistedInject constructor(
         .map { it[system.id] ?: DisplayFilter.DEFAULT }
         .stateIn(viewModelScope, SharingStarted.Eagerly, DisplayFilter.DEFAULT)
 
-    private val ice = viewModelScope.async {
-        attempt { api.iceServers() }.getOrDefault(emptyList())
-    }
-
     init {
         // The mappings, labels and the question (if any) come while the session starts, rather
         // than each adding a round trip before the game.
@@ -172,17 +175,6 @@ class PlayerViewModel @AssistedInject constructor(
             displayFilters.message.collect { m -> if (m != null) _notice.value = m }
         }
         controllerSettings.select(system.id)
-        // The start's progress, polled while the session starts (as the web does). A failed poll
-        // keeps the last word. The bar is drawn only forward (StartBar).
-        viewModelScope.launch {
-            while (!starting.isCompleted) {
-                attempt { api.startProgress(startId) }.onSuccess {
-                    _progress.value = it
-                    _bar.value = describeStart(it).fraction
-                }
-                delay(250)
-            }
-        }
         viewModelScope.launch { prepare() }
     }
 
@@ -233,25 +225,22 @@ class PlayerViewModel @AssistedInject constructor(
         }
     }
 
-    /** This game's input packet numbers, over all its connections ([InputSequence]). */
-    private val sequence = InputSequence()
-
     /**
-     * Builds a stream for this game, drawing into [video] and sending [controller]'s input, with
-     * its offer under way ([Stream.prepare]): the first while the game is still loading, to be
-     * connected once it is ready. WebRTC's factory and peer connection are slow to build, so not
-     * on the main thread, and built whatever happens, so the caller can close it whatever
-     * happens.
+     * Builds a connection for this game, drawing into [video] and sending [controller]'s input,
+     * with the ICE servers the start gave (so it waits for the server's first answer), and its
+     * offer under way ([Stream.prepare]): the first while the game is still loading, to be
+     * connected once it is ready. WebRTC's peer connection is slow to build, so not on the main
+     * thread, and built whatever happens, so the caller can close it whatever happens.
      */
     suspend fun stream(
         context: Context,
         controller: Controller,
         video: VideoSink,
-        onState: (PeerConnection.PeerConnectionState) -> Unit,
+        onState: (PeerState) -> Unit,
         /** Told of the stream as soon as it exists, even if the caller has gone by then. */
         built: (Stream) -> Unit,
     ): Stream {
-        val servers = ice.await()
+        val servers = iceServers.await()
         return withContext(NonCancellable + Dispatchers.Default) {
             Stream(
                 context,
@@ -260,7 +249,6 @@ class PlayerViewModel @AssistedInject constructor(
                 servers,
                 controller,
                 video,
-                sequence,
                 onState = onState,
             ).also {
                 built(it)

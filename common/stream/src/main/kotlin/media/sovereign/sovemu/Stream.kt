@@ -10,6 +10,7 @@ import android.view.Display
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
@@ -33,21 +34,23 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import media.sovereign.sovemu.core.Candidate
 import media.sovereign.sovemu.core.Capabilities
+import media.sovereign.sovemu.core.ChannelState
 import media.sovereign.sovemu.core.DecoderSetup
 import media.sovereign.sovemu.core.FrameLatency
 import media.sovereign.sovemu.core.IceServer
 import media.sovereign.sovemu.core.InputMixer
 import media.sovereign.sovemu.core.InputPump
 import media.sovereign.sovemu.core.InputPumpDefaults
-import media.sovereign.sovemu.core.InputSequence
 import media.sovereign.sovemu.core.PeerState
 import media.sovereign.sovemu.core.Protocol
+import media.sovereign.sovemu.core.READ_STATS_TYPES
+import media.sovereign.sovemu.core.ReceiverStats
 import media.sovereign.sovemu.core.RecentRtts
 import media.sovereign.sovemu.core.ScreenMode
+import media.sovereign.sovemu.core.StatsEntry
 import media.sovereign.sovemu.core.StatsReading
-import media.sovereign.sovemu.core.VideoDecoder
+import media.sovereign.sovemu.core.gameConnection
 import media.sovereign.sovemu.core.graphql.type.ClientCapabilitiesInput
 import org.webrtc.DataChannel
 import org.webrtc.EglBase
@@ -58,6 +61,7 @@ import org.webrtc.MediaStream
 import org.webrtc.MediaStreamTrack
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
+import org.webrtc.RTCStatsCollectorCallback
 import org.webrtc.RTCStatsReport
 import org.webrtc.RtpReceiver
 import org.webrtc.RtpTransceiver
@@ -178,23 +182,26 @@ object WebRtc {
 private const val AUDIO_BUFFER_MAX_PACKETS = 6
 
 /**
- * A connection to one game session: receive-only video and audio, plus the unordered,
- * no-retransmit `input` DataChannel. Signalling is one `sessionOffer` mutation carrying the
- * complete offer (non-trickle), whose result is the answer, exactly as the web client does.
+ * A connection to one game session (`docs/GAMEPLAY.md`, section 3): receive-only video and
+ * audio, the unordered, no-retransmit `input` DataChannel (the controllers' state and its acks)
+ * and the ordered, reliable `control` one (pause, facts and stats; the worker's link check and
+ * pipeline). Signalling is one `sessionOffer` mutation carrying the complete offer
+ * (non-trickle), whose result is the answer, exactly as the web client does. A reconnect is a
+ * new [Stream].
  */
 class Stream(
     context: Context,
     private val api: SovEmuApi,
     /** This app, named in the offer for the server's sessions page ([ClientEvents.clientName]). */
     private val client: String,
+    /** The start's own (`StartStatus.iceServers`): the relay's credentials last a day. */
     iceServers: List<IceServer>,
     private val controller: Controller,
     private val videoSink: VideoSink,
-    /** The game's packet numbers, carried over from its earlier connections ([InputSequence]). */
-    private val sequence: InputSequence = InputSequence(),
     /** Where the stream's own work runs (statistics, capability checks): off the main thread. */
     private val compute: CoroutineDispatcher = Dispatchers.Default,
-    private val onState: (PeerConnection.PeerConnectionState) -> Unit,
+    /** The game's connection as it changes ([peerState]). */
+    private val onState: (PeerState) -> Unit,
 ) {
     private val scope = CoroutineScope(compute)
 
@@ -209,11 +216,16 @@ class Stream(
     private val iceGathered = CompletableDeferred<Unit>()
     private var pump: Job? = null
 
-    /** The in-game menu is open: the game is sent nothing held, and told to pause. */
+    /**
+     * The in-game menu is open: the game is sent nothing held, and told to pause (`pause` on
+     * the control channel, when it changes and as the channel opens).
+     */
     @Volatile var suspended = false
         set(value) {
+            val changed = field != value
             field = value
             controller.wake()
+            if (changed) sendPause()
         }
 
     /** Recent input round trips in ms (input → applied on a frame → ack). */
@@ -259,23 +271,44 @@ class Stream(
     private val _pipeline = MutableStateFlow<Protocol.Pipeline?>(null)
 
     /**
-     * How the worker makes the stream, once it has said (`0x82`); null from a server that does
-     * not. Re-sent every 2 s, but an equal message changes nothing.
+     * How the worker makes the stream, once it has said (`pipeline`, when the stream starts and
+     * when any of it changes).
      */
     val pipeline: StateFlow<Protocol.Pipeline?> = _pipeline.asStateFlow()
 
     private val _link = MutableStateFlow<Protocol.Link?>(null)
 
     /**
-     * The worker's check of the connection before the stream starts (`0x83`, #243), as it last
-     * said; null until it has (an older worker never does). While it is probing no video comes.
+     * The worker's check of the connection before the stream starts (`link`, #243), as it last
+     * said; null until it has. While it is probing no video comes.
      */
     val link: StateFlow<Protocol.Link?> = _link.asStateFlow()
 
     private val _peerState = MutableStateFlow(PeerState.NEW)
 
-    /** The connection's state, as [keepConnected] watches it. */
+    /**
+     * The game's connection, as [keepConnected] watches it: connected once the peer connection
+     * is and both channels are open ([gameConnection]).
+     */
     val peerState: StateFlow<PeerState> = _peerState.asStateFlow()
+
+    // The parts of [peerState], as their callbacks last said: a disposed channel cannot be asked.
+    @Volatile private var pcState = PeerState.NEW
+
+    @Volatile private var inputState = ChannelState.CONNECTING
+
+    @Volatile private var controlState = ChannelState.CONNECTING
+
+    private val stateLock = Any()
+
+    private fun updateState() {
+        synchronized(stateLock) {
+            val state = gameConnection(pcState, inputState, controlState)
+            if (_peerState.value == state) return
+            _peerState.value = state
+            onState(state)
+        }
+    }
 
     private val observer = object : PeerConnection.Observer {
         override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
@@ -283,8 +316,8 @@ class Stream(
         }
         override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {
             Log.i(TAG, "connection $state")
-            _peerState.value = PeerState.valueOf(state.name)
-            onState(state)
+            pcState = PeerState.valueOf(state.name)
+            updateState()
         }
         override fun onTrack(transceiver: RtpTransceiver) {
             (transceiver.receiver.track() as? VideoTrack)?.addSink(measuringSink)
@@ -304,7 +337,7 @@ class Stream(
     private val pc: PeerConnection = WebRtc.factory(context).createPeerConnection(
         PeerConnection.RTCConfiguration(iceServers.map(::toIceServer)).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
-            // Video, audio and the channel over one transport, as the server answers (and as
+            // Video, audio and the channels over one transport, as the server answers (and as
             // a browser offers): one ICE check, one port through the relay.
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
             rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
@@ -319,6 +352,11 @@ class Stream(
     ) ?: error("could not create a peer connection")
 
     private val channel: DataChannel
+    private val control: DataChannel
+
+    /** The video and audio receivers, asked for their own stats ([readStats]). */
+    private val videoReceiver: RtpReceiver
+    private val audioReceiver: RtpReceiver
 
     init {
         WebRtc.onDecoder = decoderListener
@@ -326,8 +364,10 @@ class Stream(
         val recvOnly = RtpTransceiver.RtpTransceiverInit(
             RtpTransceiver.RtpTransceiverDirection.RECV_ONLY,
         )
-        pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recvOnly)
-        pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvOnly)
+        videoReceiver =
+            pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recvOnly).receiver
+        audioReceiver =
+            pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvOnly).receiver
         channel = pc.createDataChannel(
             Protocol.INPUT_CHANNEL,
             DataChannel.Init().apply {
@@ -335,65 +375,77 @@ class Stream(
                 maxRetransmits = 0
             },
         )
+        // Ordered and reliable: WebRTC's defaults.
+        control = pc.createDataChannel(Protocol.CONTROL_CHANNEL, DataChannel.Init())
         channel.registerObserver(object : DataChannel.Observer {
             override fun onBufferedAmountChange(previous: Long) {}
 
             // The worker lets go of held input when this closes; say so, for the log.
             override fun onStateChange() {
-                Log.i(TAG, "input channel ${channel.state()}")
+                val state = channel.state()
+                Log.i(TAG, "input channel $state")
+                inputState = ChannelState.valueOf(state.name)
+                updateState()
                 // Open: the game's input goes now, not at the pump's next look.
                 controller.wake()
             }
-            override fun onMessage(buffer: DataChannel.Buffer) = received(buffer.data)
+            override fun onMessage(buffer: DataChannel.Buffer) {
+                if (buffer.binary) received(buffer.data)
+            }
+        })
+        control.registerObserver(object : DataChannel.Observer {
+            override fun onBufferedAmountChange(previous: Long) {}
+
+            override fun onStateChange() {
+                val state = control.state()
+                Log.i(TAG, "control channel $state")
+                controlState = ChannelState.valueOf(state.name)
+                updateState()
+                if (state == DataChannel.State.OPEN) {
+                    // What the worker must know from the start: a menu already open, the facts.
+                    if (suspended) sendPause()
+                    sendFacts()
+                }
+            }
+            override fun onMessage(buffer: DataChannel.Buffer) {
+                if (!buffer.binary) controlReceived(Charsets.UTF_8.decode(buffer.data).toString())
+            }
         })
     }
 
     /**
-     * A message from the worker, by its first byte. Acks come with every frame that took input:
-     * read in place. Anything this app does not know is ignored, for newer workers' sake, and
+     * A message on the input channel: the worker sends only acks (`0x90`), with every frame
+     * that took input, read in place. Anything else is ignored, for newer workers' sake, and
      * logged once a kind.
      */
     private fun received(data: ByteBuffer) {
-        if (data.remaining() < 2) return
-        val type = data.get(data.position())
-        val version = data.get(data.position() + 1)
-        if (version != Protocol.INPUT_VERSION) return unknown(type, version)
-        when (type) {
-            Protocol.TYPE_ACK -> {
-                val sent = Protocol.ackClientTimeMs(data)
-                if (sent < 0) return
-                val now = now32()
-                frameLatency.ackArrived(sent, now)
-                inputRtts.add((now - sent) and 0xffff_ffffL)
-            }
+        if (!data.hasRemaining()) return
+        val sent = Protocol.ackClientTimeMs(data)
+        if (sent < 0) return unknown("input type ${data.get(data.position())}")
+        val now = now32()
+        frameLatency.ackArrived(sent, now)
+        inputRtts.ack(sent, now)
+    }
 
-            Protocol.TYPE_PIPELINE -> Protocol.decodePipeline(bytes(data))?.let { pipeline ->
-                _pipeline.value = pipeline
-                // The check's result comes again with the pipeline: a lost `0x83` is not missed.
-                pipeline.link?.let(::setLink)
-            }
-
-            Protocol.TYPE_LINK -> Protocol.decodeLink(bytes(data))?.let(::setLink)
-
-            else -> unknown(type, version)
+    /**
+     * A message on the control channel: the worker's link check and pipeline. A kind this app
+     * does not know is ignored, for newer workers' sake.
+     */
+    private fun controlReceived(text: String) {
+        when (val message = Protocol.decodeControl(text)) {
+            is Protocol.Link -> _link.value = message
+            is Protocol.Pipeline -> _pipeline.value = message
+            null -> unknown("control ${text.take(40)}")
         }
     }
 
-    private fun bytes(data: ByteBuffer) = ByteArray(data.remaining()).also { data.get(it) }
+    /** Kinds of message already logged as unknown. */
+    private val unknownKinds = ConcurrentHashMap.newKeySet<String>()
 
-    /** Kinds of message already logged as unknown (type and version). */
-    private val unknownKinds = ConcurrentHashMap.newKeySet<Int>()
-
-    private fun unknown(type: Byte, version: Byte) {
-        val kind = (type.toInt() and 0xff shl 8) or (version.toInt() and 0xff)
-        if (unknownKinds.add(kind)) {
-            Log.w(TAG, "ignoring a message this app does not know: type $type version $version")
+    private fun unknown(kind: String) {
+        if (unknownKinds.add(kind.substringBefore(',').take(40))) {
+            Log.w(TAG, "ignoring a message this app does not know: $kind")
         }
-    }
-
-    /** A late probing report, after a later one or the result, is dropped ([Protocol.Link]). */
-    private fun setLink(link: Protocol.Link) {
-        if (link.supersedes(_link.value)) _link.value = link
     }
 
     private fun toIceServer(s: IceServer): PeerConnection.IceServer =
@@ -414,8 +466,9 @@ class Stream(
     }
 
     /**
-     * Offers this connection to [sessionId] (the complete offer, non-trickle) and takes the
-     * answer, then starts sending input. Made ready by [prepare], or made now.
+     * Offers this connection to [sessionId] (the complete offer, non-trickle: ICE gathered for
+     * at most 1.5 s) and takes the answer, then starts sending input. Made ready by [prepare],
+     * or made now.
      */
     suspend fun connect(sessionId: String) {
         val offer = offered.await()
@@ -471,7 +524,7 @@ class Stream(
      * ([Controller.changes]) or its next heartbeat or resend is due.
      */
     private suspend fun pumpInput() {
-        val pump = InputPump(sequence, ::send)
+        val pump = InputPump(::send)
         val reading = InputMixer.Snapshot()
         while (scope.isActive) {
             var wait = InputPumpDefaults.HEARTBEAT_MS
@@ -485,79 +538,90 @@ class Stream(
         }
     }
 
+    /** Turns the receivers' reports into readings, the audio's kept between its reads. */
+    private val receiverStats = ReceiverStats()
+
     /**
-     * The connection's stats now (for the worker and the stats overlay); null once the stream
-     * is closed. Call it from the main thread, as [close] is: getStats on a disposed connection
-     * crashes in native code.
+     * The connection's stats now (for the worker and the stats overlay), from the video
+     * receiver's report and, every few readings, the audio receiver's ([ReceiverStats]); the
+     * whole connection's until the first video frame has arrived ([ReceiverStats.beforeVideo]); null
+     * once the stream is closed. Call it from the main thread, as [close] is: getStats on a
+     * disposed connection crashes in native code. The reports are read on [compute], not on
+     * WebRTC's thread.
      */
     suspend fun readStats(): StatsReading? {
+        if (!_firstFrame.value) {
+            // No video yet: the receivers' reports would hold no path or round trip.
+            val all = report(null) ?: return null
+            return withContext(compute) {
+                receiverStats.beforeVideo((all.timestampUs / 1000).toLong(), entries(all))
+            }
+        }
+        val withAudio = receiverStats.wantsAudio()
+        val video = report(videoReceiver) ?: return null
+        val audio = if (withAudio) report(audioReceiver) ?: return null else null
+        return withContext(compute) {
+            receiverStats.reading(
+                (video.timestampUs / 1000).toLong(),
+                entries(video),
+                audio?.let(::entries),
+            )
+        }
+    }
+
+    /**
+     * [receiver]'s stats report (the whole connection's for null), handed over as it is; null
+     * once the stream is closed.
+     */
+    private suspend fun report(receiver: RtpReceiver?): RTCStatsReport? {
         if (closed.get()) return null
         return suspendCancellableCoroutine { cont ->
-            pc.getStats { report -> cont.resume(reading(report)) }
+            val callback = RTCStatsCollectorCallback { report -> cont.resume(report) }
+            if (receiver == null) pc.getStats(callback) else pc.getStats(receiver, callback)
         }
     }
 
-    private fun reading(report: RTCStatsReport): StatsReading {
-        val all = report.statsMap.values
-        fun Map<String, Any?>.num(key: String) = (this[key] as? Number)?.toDouble()
-        val video = all.firstOrNull {
-            it.type == "inbound-rtp" && it.members["kind"] == "video"
-        }?.members.orEmpty()
-        val audio = all.firstOrNull {
-            it.type == "inbound-rtp" && it.members["kind"] == "audio"
-        }?.members.orEmpty()
-        val playout = all.firstOrNull { it.type == "media-playout" }?.members.orEmpty()
-        // The pair the transport has selected, else the nominated one that succeeded (as the
-        // web's `selectedPair`).
-        val selected = all.firstOrNull {
-            it.type == "transport" && it.members["selectedCandidatePairId"] is String
-        }?.members?.get("selectedCandidatePairId") as? String
-        val pair = (
-            selected?.let { report.statsMap[it] } ?: all.firstOrNull {
-                it.type == "candidate-pair" && it.members["nominated"] == true &&
-                    it.members["state"] == "succeeded"
-            }
-            )?.members.orEmpty()
-        fun candidate(id: Any?): Candidate? {
-            val c = (id as? String)?.let { report.statsMap[it] }?.members ?: return null
-            val type = c["candidateType"] as? String ?: return null
-            return Candidate(type, c["protocol"] as? String, c["relayProtocol"] as? String)
+    /** The entries [ReceiverStats] reads, and no others. */
+    private fun entries(report: RTCStatsReport): List<StatsEntry> =
+        report.statsMap.values.mapNotNull { s ->
+            if (s.type in READ_STATS_TYPES) StatsEntry(s.id, s.type, s.members) else null
         }
-        return StatsReading(
-            atMs = (report.timestampUs / 1000).toLong(),
-            bytesReceived = video.num("bytesReceived") ?: 0.0,
-            jitterBufferDelay = video.num("jitterBufferDelay") ?: 0.0,
-            jitterBufferEmittedCount = video.num("jitterBufferEmittedCount") ?: 0.0,
-            totalDecodeTime = video.num("totalDecodeTime") ?: 0.0,
-            framesDecoded = video.num("framesDecoded") ?: 0.0,
-            framesPerSecond = video.num("framesPerSecond"),
-            width = video.num("frameWidth")?.toInt(),
-            height = video.num("frameHeight")?.toInt(),
-            packetsLost = (
-                (
-                    video.num(
-                        "packetsLost",
-                    ) ?: 0.0
-                    ) + (audio.num("packetsLost") ?: 0.0)
-                ).toLong(),
-            networkRttMs = pair.num("currentRoundTripTime")?.let { it * 1000 },
-            decoder = (video["decoderImplementation"] as? String)?.let {
-                VideoDecoder(it, video["powerEfficientDecoder"] as? Boolean)
-            },
-            framesDropped = video.num("framesDropped")?.toLong(),
-            audioJitterBufferDelay = audio.num("jitterBufferDelay") ?: 0.0,
-            audioJitterBufferTargetDelay = audio.num("jitterBufferTargetDelay") ?: 0.0,
-            audioJitterBufferEmittedCount = audio.num("jitterBufferEmittedCount") ?: 0.0,
-            audioPlayoutDelay = playout.num("totalPlayoutDelay") ?: 0.0,
-            audioPlayoutSamples = playout.num("totalSamplesCount") ?: 0.0,
-            local = candidate(pair["localCandidateId"]),
-            remote = candidate(pair["remoteCandidateId"]),
-        )
+
+    /**
+     * This client's view of the stream, for the worker ([StreamStats.encode]), once a second:
+     * skipped while the control channel still holds an earlier message, so a slow link is not
+     * sent a backlog of stale ones.
+     */
+    fun sendStats(json: String) {
+        if (controlOpen() && control.bufferedAmount() == 0L) sendText(json)
     }
 
-    /** This client's view of the stream, for the worker ([StreamStats.encode]). */
-    fun sendStats(bytes: ByteArray) {
-        if (!closed.get() && channel.state() == DataChannel.State.OPEN) send(bytes)
+    /** The facts last given ([sendFacts]), and the last sent on this connection. */
+    @Volatile private var facts: Protocol.Facts? = null
+    private val sentFacts = AtomicReference<Protocol.Facts?>()
+
+    /** This client's facts ([StreamStats.facts]): sent once the channel is open, and on change. */
+    fun sendFacts(now: Protocol.Facts) {
+        facts = now
+        sendFacts()
+    }
+
+    // No lock is held while sending: WebRTC's callbacks run on its own threads.
+    private fun sendFacts() {
+        val now = facts ?: return
+        val before = sentFacts.get()
+        if (now == before || !controlOpen() || !sentFacts.compareAndSet(before, now)) return
+        sendText(now.encode())
+    }
+
+    private fun sendPause() {
+        if (controlOpen()) sendText(Protocol.encodePause(suspended))
+    }
+
+    private fun controlOpen() = !closed.get() && controlState == ChannelState.OPEN
+
+    private fun sendText(json: String) {
+        control.send(DataChannel.Buffer(ByteBuffer.wrap(json.toByteArray(Charsets.UTF_8)), false))
     }
 
     private fun send(bytes: ByteArray) {
@@ -580,9 +644,11 @@ class Stream(
         runBlocking { pump?.cancelAndJoin() }
         pumpThread.close()
         scope.cancel()
-        channel.unregisterObserver()
-        channel.close()
-        channel.dispose()
+        for (c in listOf(channel, control)) {
+            c.unregisterObserver()
+            c.close()
+            c.dispose()
+        }
         pc.close()
         pc.dispose()
     }

@@ -93,6 +93,23 @@ fragment SessionFields on GameSession {
   disc
 }
 
+fragment StartFields on StartStatus {
+  phase
+  read
+  total
+  elapsedMs
+  phaseMs
+  error
+  session {
+    ...SessionFields
+  }
+  iceServers {
+    urls
+    username
+    credential
+  }
+}
+
 fragment MappingFields on ControllerMapping {
   controller
   system
@@ -161,12 +178,6 @@ query Viewer {
     user {
       ...UserFields
     }
-  }
-}
-
-query ClientConfig {
-  clientConfig {
-    iceServers
   }
 }
 
@@ -285,26 +296,15 @@ query Saves($id: Int!) {
   }
 }
 
-mutation StartSession($gameId: Int!, $startId: String, $slot: Int) {
-  startSession(gameId: $gameId, startId: $startId, slot: $slot) {
-    ...SessionFields
-  }
-}
-
-query CurrentSession {
-  currentSession {
-    ...SessionFields
+mutation BeginSession($gameId: Int!, $startId: String!, $slot: Int) {
+  beginSession(gameId: $gameId, startId: $startId, slot: $slot) {
+    ...StartFields
   }
 }
 
 query StartProgress($startId: String!) {
   startProgress(startId: $startId) {
-    phase
-    read
-    total
-    elapsedMs
-    phaseMs
-    error
+    ...StartFields
   }
 }
 

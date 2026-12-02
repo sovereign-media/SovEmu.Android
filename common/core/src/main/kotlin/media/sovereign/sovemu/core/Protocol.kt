@@ -9,61 +9,28 @@ import kotlin.math.floor
 import okio.Buffer
 
 /**
- * The input channel's wire format, mirroring SovEmu.Protocol (`src/input.rs`) byte for byte.
- * ProtocolTest checks it against the same vectors as the Rust and TypeScript tests; change all
- * three together.
+ * The gameplay contract's messages (SovEmu's `docs/GAMEPLAY.md`, revision 2), mirroring
+ * SovEmu.Protocol byte for byte: the `input` channel's controller state (`0x10`) and its ack
+ * (`0x90`), `controller.rs`; the `control` channel's JSON text messages, `control.rs`.
+ * ProtocolTest checks both against SovEmu.Protocol's `vectors.json`, as the server's and the
+ * other clients' tests do; change them all together.
  */
 object Protocol {
-    const val INPUT_VERSION: Byte = 1
+    /** Unordered and unreliable: the controllers' state, and the acks that time it. */
     const val INPUT_CHANNEL = "input"
+
+    /** Ordered and reliable: what must arrive (pause, facts, stats; the link and pipeline). */
+    const val CONTROL_CHANNEL = "control"
+
     const val MAX_PORTS = 4
 
-    private const val TYPE_INPUT: Byte = 0x01
-    private const val TYPE_HOTKEYS: Byte = 0x02
-    private const val TYPE_ANALOG: Byte = 0x03
-    private const val TYPE_STATS: Byte = 0x04
+    private const val TYPE_STATE: Byte = 0x10
+    private const val TYPE_ACK: Byte = 0x90.toByte()
+    private const val STATE_HEADER = 11
+    private const val ACK_BYTES = 13
 
-    /** The worker's messages, by their first byte. */
-    const val TYPE_ACK: Byte = 0x81.toByte()
-    const val TYPE_PIPELINE: Byte = 0x82.toByte()
-    const val TYPE_LINK: Byte = 0x83.toByte()
-
-    /** The longest pipeline message the worker sends (and the longest decoded). */
-    const val MAX_PIPELINE_BYTES = 4096
-
-    /** The longest link message the worker sends (and the longest decoded). */
-    const val MAX_LINK_BYTES = 1024
-
-    /** The longest `0x04` the worker reads (`MAX_STATS_LEN` in SovEmu.Protocol). */
-    const val MAX_STATS_BYTES = 2048
-
-    /**
-     * This client's view of the stream for the worker (`client stats`): `0x04`, the version,
-     * then a JSON object of the known values. [fields] are `ClientStats`'s keys in its order;
-     * nulls and non-finite numbers are left out, numbers rounded to one decimal. A message past [MAX_STATS_BYTES] would be dropped by the worker, so one
-     * that grows past it is sent without its text (the client's name, the decoder, the path):
-     * the numbers are what the worker adapts the stream by.
-     */
-    fun encodeStats(fields: List<Pair<String, Any?>>): ByteArray {
-        val all = statsMessage(fields)
-        if (all.size <= MAX_STATS_BYTES) return all
-        return statsMessage(fields.filter { (_, v) -> v !is CharSequence })
-    }
-
-    private fun statsMessage(fields: List<Pair<String, Any?>>): ByteArray {
-        val body = fields.mapNotNull { (key, value) ->
-            val json = when (value) {
-                null -> null
-                is Boolean -> value.toString()
-                is Int, is Long -> value.toString()
-                is Double -> value.takeIf { it.isFinite() }?.let { number(it) }
-                is Float -> value.toDouble().takeIf { it.isFinite() }?.let { number(it) }
-                else -> quote(value.toString())
-            }
-            json?.let { "${quote(key)}:$it" }
-        }.joinToString(",", "{", "}")
-        return byteArrayOf(TYPE_STATS, INPUT_VERSION) + body.toByteArray(Charsets.UTF_8)
-    }
+    /** The longest control message either side sends (and the longest decoded). */
+    const val MAX_CONTROL_BYTES = 16 * 1024
 
     /**
      * One decimal, no trailing zero, exactly as JavaScript's `JSON.stringify` writes
@@ -90,23 +57,6 @@ object Protocol {
         append('"')
     }
 
-    fun encodeInput(seq: Int, clientTimeMs: Int, ports: IntArray): ByteArray {
-        val n = minOf(ports.size, MAX_PORTS)
-        val buf = ByteBuffer.allocate(11 + 2 * n).order(ByteOrder.LITTLE_ENDIAN)
-        buf.put(TYPE_INPUT).put(INPUT_VERSION).putInt(seq).putInt(clientTimeMs).put(n.toByte())
-        for (i in 0 until n) buf.putShort(ports[i].toShort())
-        return buf.array()
-    }
-
-    /**
-     * Flags: bit 0 fast-forward, bit 1 rewind, bit 2 pause (the in-game menu is open: no frames
-     * run).
-     */
-    fun encodeHotkeys(fastForward: Boolean, rewind: Boolean, pause: Boolean = false): ByteArray {
-        val flags = (if (fastForward) 1 else 0) or (if (rewind) 2 else 0) or (if (pause) 4 else 0)
-        return byteArrayOf(TYPE_HOTKEYS, INPUT_VERSION, flags.toByte())
-    }
-
     /**
      * One port's analog controls: sticks −32768..32767 (x right, y down, libretro's convention),
      * triggers 0..32767.
@@ -126,27 +76,42 @@ object Protocol {
         }
     }
 
-    /** Sticks and triggers (`0x03`); sent alongside the button packets, with its own sequence. */
-    fun encodeAnalog(seq: Int, ports: List<Analog>): ByteArray {
-        val n = minOf(ports.size, MAX_PORTS)
-        val buf = ByteBuffer.allocate(7 + 12 * n).order(ByteOrder.LITTLE_ENDIAN)
-        buf.put(TYPE_ANALOG).put(INPUT_VERSION).putInt(seq).put(n.toByte())
-        for (i in 0 until n) {
-            val a = ports[i]
-            for (v in intArrayOf(
-                a.lx,
-                a.ly,
-                a.rx,
-                a.ry,
-                a.l2,
-                a.r2,
-            )) {
-                buf.putShort(v.coerceIn(-32768, 32767).toShort())
+    /**
+     * The whole state of the controllers (`0x10`): [buttons] per port (1 to [MAX_PORTS]), the
+     * hotkeys, and each port's sticks when [analog] is given (one per port; without it every
+     * stick is centred). [seq] goes up for each new state or heartbeat; a resend keeps it.
+     */
+    fun encodeState(
+        seq: Int,
+        clientTimeMs: Int,
+        fastForward: Boolean,
+        rewind: Boolean,
+        buttons: IntArray,
+        analog: List<Analog>? = null,
+    ): ByteArray {
+        val n = minOf(buttons.size, MAX_PORTS)
+        val size = STATE_HEADER + 2 * n + if (analog != null) 12 * n else 0
+        val buf = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
+        val flags = (if (fastForward) 1 else 0) or (if (rewind) 2 else 0) or
+            (if (analog != null) 4 else 0)
+        buf.put(TYPE_STATE).putInt(seq).putInt(clientTimeMs).put(flags.toByte()).put(n.toByte())
+        for (i in 0 until n) buf.putShort(buttons[i].toShort())
+        if (analog != null) {
+            for (i in 0 until n) {
+                val a = analog.getOrElse(i) { Analog.CENTRED }
+                for (v in intArrayOf(a.lx, a.ly, a.rx, a.ry, a.l2, a.r2)) {
+                    buf.putShort(v.coerceIn(-32768, 32767).toShort())
+                }
             }
         }
         return buf.array()
     }
 
+    /**
+     * The worker took state [seq] into emulated frame [frame], whose video follows (`0x90`).
+     * [frame] counts emulated frames, more than are shown while fast-forwarding or running
+     * ahead; this app does not use it.
+     */
     data class Ack(val seq: Long, val clientTimeMs: Long, val frame: Long)
 
     /**
@@ -156,21 +121,72 @@ object Protocol {
      */
     fun ackClientTimeMs(data: ByteBuffer): Long {
         val at = data.position()
-        if (data.remaining() < 14 || data.get(at) != TYPE_ACK ||
-            data.get(at + 1) != INPUT_VERSION
-        ) {
-            return -1
-        }
-        return data.order(ByteOrder.LITTLE_ENDIAN).getInt(at + 6).toLong() and 0xffff_ffffL
+        if (data.remaining() < ACK_BYTES || data.get(at) != TYPE_ACK) return -1
+        return data.order(ByteOrder.LITTLE_ENDIAN).getInt(at + 5).toLong() and 0xffff_ffffL
     }
 
     /** Decodes an ack, or returns null for anything else. */
     fun decodeAck(bytes: ByteArray): Ack? {
-        if (bytes.size < 14 || bytes[0] != TYPE_ACK || bytes[1] != INPUT_VERSION) return null
+        if (bytes.size < ACK_BYTES || bytes[0] != TYPE_ACK) return null
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         fun u32(at: Int) = buf.getInt(at).toLong() and 0xffff_ffffL
-        return Ack(u32(2), u32(6), u32(10))
+        return Ack(u32(1), u32(5), u32(9))
     }
+
+    /**
+     * A control message (`control.rs`'s `ControlIn`): one JSON object, its kind in `type`, then
+     * [fields] in order. Nulls and non-finite numbers are left out, numbers rounded to one
+     * decimal.
+     */
+    private fun control(type: String, fields: List<Pair<String, Any?>>): String =
+        (listOf("type" to type) + fields).mapNotNull { (key, value) ->
+            val json = when (value) {
+                null -> null
+                is Boolean -> value.toString()
+                is Int, is Long -> value.toString()
+                is Double -> value.takeIf { it.isFinite() }?.let { number(it) }
+                is Float -> value.toDouble().takeIf { it.isFinite() }?.let { number(it) }
+                else -> quote(value.toString())
+            }
+            json?.let { "${quote(key)}:$it" }
+        }.joinToString(",", "{", "}")
+
+    /** `pause`: the in-game menu is open ([paused]), so the game holds still, or has closed. */
+    fun encodePause(paused: Boolean): String = control("pause", listOf("paused" to paused))
+
+    /**
+     * `stats`, this client's view of the stream, once a second: [fields] are its keys (section 5
+     * of the contract) in the order sent.
+     */
+    fun encodeStats(fields: List<Pair<String, Any?>>): String = control("stats", fields)
+
+    /**
+     * What this client knows of its own end (`facts`): sent once known and again when it
+     * changes, rather than with every second's stats. Null: not known, left out.
+     */
+    data class Facts(
+        /** The video decoder's name. */
+        val decoder: String? = null,
+        /** The decoder runs in its low-latency mode. */
+        val lowLatencyDecode: Boolean? = null,
+        /** The TV's low-latency (game) mode was asked for, and took. */
+        val gameMode: Boolean? = null,
+        /** The low-latency Wi-Fi lock is held. */
+        val wifiLock: Boolean? = null,
+    ) {
+        fun encode(): String = control(
+            "facts",
+            listOf(
+                "decoder" to decoder,
+                "low_latency_decode" to lowLatencyDecode,
+                "game_mode" to gameMode,
+                "wifi_lock" to wifiLock,
+            ),
+        )
+    }
+
+    /** A message from the worker on the control channel ([decodeControl]). */
+    sealed interface Control
 
     /** An encoder the worker tried before the one it streams with, and why it gave up on it. */
     data class Fallback(val encoder: String = "", val reason: String = "")
@@ -203,9 +219,9 @@ object Protocol {
     data class PipelineAudio(val codec: String = "", val sourceHz: Double = 0.0, val kbps: Int = 0)
 
     /**
-     * How the worker makes the stream (`0x82`, the version, then JSON): what draws the picture,
-     * the video codec and encoder (and any it fell back from), the audio and run-ahead. Sent
-     * when the channel opens, on any change and every 2 s; every key may be missing.
+     * How the worker makes the stream (`pipeline`): what draws the picture, the video codec and
+     * encoder (and any it fell back from), the audio and run-ahead. Sent when the stream starts
+     * and when any of it changes; every key may be missing.
      */
     data class Pipeline(
         /** The OpenGL renderer a 3D core draws with; null for a core that draws on the CPU. */
@@ -215,15 +231,13 @@ object Protocol {
         val video: PipelineVideo = PipelineVideo(),
         val audio: PipelineAudio = PipelineAudio(),
         val runAhead: Int = 0,
-        /** The check of the connection before the stream started, once done; null without one. */
-        val link: Link? = null,
-    )
+    ) : Control
 
     /**
-     * The check of the player's connection before a game starts (`0x83`, the version, then
-     * JSON; `Link` in SovEmu.Protocol, #243): while [state] is `probing` no video is sent and
-     * the loading bar shows "Checking your connection"; once `done` the stream starts at
-     * [startKbps]. Every key may be missing.
+     * The check of the player's connection before a game starts (`link`; `Link` in
+     * SovEmu.Protocol, #243): while [state] is `probing` no video is sent and the loading bar
+     * shows "Checking your connection"; once `done` the stream starts at [startKbps]. Sent again
+     * if its [path] changes. Every key may be missing.
      */
     data class Link(
         /** `probing`, `done`, or empty for anything else. */
@@ -237,21 +251,9 @@ object Protocol {
         val rttMs: Double? = null,
         /** `ceiling`, `steady`, `trouble`, `budget`, `unavailable` or `off`; empty while probing. */
         val stoppedBy: String = "",
-    ) {
+    ) : Control {
         val probing: Boolean get() = state == PROBING
         val done: Boolean get() = state == DONE
-
-        /**
-         * Whether this report replaces [current], the one shown, as the web's `supersedes`
-         * decides: the first report, a later probing one, or the result. A probing report sent
-         * before the result can arrive after it (the channel is unordered), and must not turn
-         * a finished check back into "Checking your connection".
-         */
-        fun supersedes(current: Link?): Boolean = when {
-            current == null -> true
-            current.done -> done
-            else -> done || elapsedMs >= current.elapsedMs
-        }
 
         companion object {
             const val PROBING = "probing"
@@ -259,15 +261,21 @@ object Protocol {
         }
     }
 
-    /** Decodes a link message, or returns null for anything else. */
-    fun decodeLink(bytes: ByteArray): Link? {
-        if (bytes.size < 3 || bytes.size > MAX_LINK_BYTES) return null
-        if (bytes[0] != TYPE_LINK || bytes[1] != INPUT_VERSION) return null
-        return json(bytes)?.let(::toLink)
+    /**
+     * Decodes a message from the worker on the control channel, or returns null for anything
+     * else: a kind this app does not know (a newer worker's), or what is not a JSON object.
+     */
+    fun decodeControl(text: String): Control? {
+        if (text.length > MAX_CONTROL_BYTES) return null
+        val m = parseJson(text) as? Map<*, *> ?: return null
+        return when (m["type"]) {
+            "link" -> toLink(m)
+            "pipeline" -> toPipeline(m)
+            else -> null
+        }
     }
 
-    private fun toLink(json: Any?): Link? {
-        val l = json as? Map<*, *> ?: return null
+    private fun toLink(l: Map<*, *>): Link {
         val state = l["state"].str()
         return Link(
             state = if (state == Link.PROBING || state == Link.DONE) state else "",
@@ -281,19 +289,7 @@ object Protocol {
         )
     }
 
-    /** The JSON after a message's two-byte header, all of it, or null when it is not JSON. */
-    private fun json(bytes: ByteArray): Any? = try {
-        val reader = Buffer().write(bytes, 2, bytes.size - 2).jsonReader()
-        readJson(reader).takeIf { reader.peek() == JsonReader.Token.END_DOCUMENT }
-    } catch (_: Exception) {
-        null
-    }
-
-    /** Decodes a pipeline message, or returns null for anything else. */
-    fun decodePipeline(bytes: ByteArray): Pipeline? {
-        if (bytes.size < 3 || bytes.size > MAX_PIPELINE_BYTES) return null
-        if (bytes[0] != TYPE_PIPELINE || bytes[1] != INPUT_VERSION) return null
-        val p = json(bytes) as? Map<*, *> ?: return null
+    private fun toPipeline(p: Map<*, *>): Pipeline {
         val video = p["video"].obj()
         val audio = p["audio"].obj()
         return Pipeline(
@@ -319,8 +315,18 @@ object Protocol {
                 kbps = audio["kbps"].num().toInt(),
             ),
             runAhead = p["run_ahead"].num().toInt(),
-            link = toLink(p["link"]),
         )
+    }
+
+    /**
+     * [text] as JSON, all of it (objects as maps, arrays as lists, every number a Double), or
+     * null when it is not JSON.
+     */
+    internal fun parseJson(text: String): Any? = try {
+        val reader = Buffer().writeUtf8(text).jsonReader()
+        readJson(reader).takeIf { reader.peek() == JsonReader.Token.END_DOCUMENT }
+    } catch (_: Exception) {
+        null
     }
 
     private fun Any?.str() = this as? String ?: ""

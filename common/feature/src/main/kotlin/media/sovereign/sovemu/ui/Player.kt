@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -68,8 +67,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
@@ -78,6 +81,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -126,6 +130,7 @@ import media.sovereign.sovemu.core.SessionInfo
 import media.sovereign.sovemu.core.SlotRow
 import media.sovereign.sovemu.core.StartScreen
 import media.sovereign.sovemu.core.StartStatus
+import media.sovereign.sovemu.core.StatsColumnText
 import media.sovereign.sovemu.core.StatsSampler
 import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.describeStart
@@ -140,6 +145,7 @@ import media.sovereign.sovemu.core.qualityNotice
 import media.sovereign.sovemu.core.shotAspect
 import media.sovereign.sovemu.core.slotRows
 import media.sovereign.sovemu.core.starsText
+import media.sovereign.sovemu.core.statsColumns
 import media.sovereign.sovemu.core.streamInfo
 import media.sovereign.sovemu.core.year
 import media.sovereign.sovemu.minimalPostProcessingSupported
@@ -269,19 +275,20 @@ fun PlayerScreen(
     }
 
     // The game's stream, once its session has started: built by the ViewModel (it holds the API
-    // and the ICE servers) into this screen's video view. A connection that fails, stays
+    // and the start's ICE servers) into this screen's video view. A connection that fails, stays
     // disconnected or never connects is made again to the same session ([keepConnected]), up to
     // Reconnect.ATTEMPTS times; only one that never recovers is reported, and ends the game.
     // Every stream this screen built, closed with it (closing is idempotent): one finished
     // building as the screen left is closed too.
     val built = remember { Collections.synchronizedList(mutableListOf<Stream>()) }
     val newStream: suspend () -> Stream = {
-        model.stream(context, controller, renderer, { webrtc ->
-            if (webrtc == PeerConnection.PeerConnectionState.CONNECTED) everConnected = true
+        model.stream(context, controller, renderer, { state ->
+            if (state == PeerState.CONNECTED) everConnected = true
         }, built::add)
     }
-    // The first connection is built as the screen opens, its offer made and ICE gathered while
-    // the game loads: once the game is ready, only the offer's round trip is left.
+    // The first connection is built as soon as the server has answered the start, its offer
+    // made and ICE gathered while the game loads: once the game is ready, only the offer's
+    // round trip is left.
     val firstStream = remember { CompletableDeferred<Stream>() }
     LaunchedEffect(Unit) { firstStream.complete(newStream()) }
     LaunchedEffect(info) {
@@ -354,7 +361,6 @@ fun PlayerScreen(
         val sampler = StatsSampler()
         var loggedMatch: FrameLatency.Match? = null
         var audioTick = 0
-        val client = model.clientName
         // Counted again from each new connection, as the web does; a long wait adds a hint.
         val since = SystemClock.uptimeMillis()
         var lastFrames = renderer.frames
@@ -385,7 +391,8 @@ fun PlayerScreen(
             // each second, since the display can change (another HDMI input, another TV).
             val gameModeState =
                 GameModeState.of(minimalPostProcessingSupported(context))
-            s.sendStats(sample.encode(client, gameModeState.applied, wifiLock.value, setup))
+            s.sendFacts(sample.facts(gameModeState.applied, wifiLock.value, setup))
+            s.sendStats(sample.encode())
             // The audio's delays, every ten seconds, overlay or not.
             if (++audioTick % 10 == 0) sample.audioLogfmt()?.let { Log.i(STATS_TAG, it) }
             if (!showStats) continue
@@ -499,14 +506,13 @@ fun PlayerScreen(
         ) {
             TouchController(controller, Modifier.fillMaxSize().safeDrawingPadding())
         }
-        readout?.let {
-            StatsOverlay(
-                it,
-                latencyHistory,
-                { latencySamples },
-                Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(12.dp),
-            )
-        }
+        // Read inside the overlay, so its refresh each second recomposes only the overlay.
+        StatsOverlay(
+            { readout },
+            latencyHistory,
+            { latencySamples },
+            Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(12.dp),
+        )
         quality?.let {
             QualityChip(
                 it,
@@ -1170,59 +1176,117 @@ internal const val STATS_WARNING = "Showing stats can affect game performance."
 /**
  * Latency and stream health over the game, as the web client's: a panel in the top-left corner,
  * its rows in two columns (the first filled top to bottom, then the second) above a graph of the
- * last minute's latency. It never takes focus, so the game keeps its controllers.
+ * last minute's latency. It never takes focus, so the game keeps its controllers. Nothing while
+ * [rows] is null (the overlay is off, or has no sample yet).
+ *
+ * It refreshes once a second over a game, so a refresh is kept cheap: [rows] is read here, not
+ * by the player, so only this recomposes; each column's labels and values are one text each
+ * ([statsColumns]), so a refresh lays out one text per column, and the labels' text is
+ * unchanged; the panel is as wide as its columns and the warning, measured once each (no
+ * intrinsic pass), the graph given that width; and the panel is a layer of its own, so its
+ * redraw touches nothing else.
  */
 @Composable
-private fun StatsOverlay(
-    rows: List<Pair<String, String>>,
+internal fun StatsOverlay(
+    rows: () -> List<Pair<String, String>>?,
     history: LatencyHistory,
     /** Samples so far: read only by the graph's draw, which it redraws on each. */
     samples: () -> Int,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier
-            .width(IntrinsicSize.Max)
+    val now = rows() ?: return
+    val columns = remember(now) { statsColumns(now) }
+    Layout(
+        content = {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                for (column in columns) StatsColumn(column)
+            }
+            LatencyGraph(
+                history,
+                samples,
+                Modifier.padding(top = 6.dp).fillMaxWidth().height(48.dp),
+            )
+            Text(
+                STATS_WARNING,
+                Modifier.padding(top = 3.dp),
+                color = Sov.Slate400,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+            )
+        },
+        modifier = modifier
+            .graphicsLayer()
             .clip(RoundedCornerShape(8.dp))
             .background(Color.Black.copy(alpha = 0.7f))
             .padding(horizontal = 8.dp, vertical = 6.dp),
-    ) {
-        val half = (rows.size + 1) / 2
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            StatsColumn(rows.subList(0, half))
-            StatsColumn(rows.subList(half, rows.size))
-        }
-        LatencyGraph(history, samples, Modifier.padding(top = 6.dp).fillMaxWidth().height(48.dp))
-        Text(
-            STATS_WARNING,
-            Modifier.padding(top = 3.dp),
-            color = Sov.Slate400,
-            fontSize = 9.sp,
-            lineHeight = 11.sp,
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val table = measurables[0].measure(loose)
+        val warning = measurables[2].measure(loose)
+        val width = maxOf(table.width, warning.width)
+        val graph = measurables[1].measure(
+            Constraints.fixedWidth(width).copy(maxHeight = loose.maxHeight),
         )
+        layout(width, table.height + graph.height + warning.height) {
+            table.place(0, 0)
+            graph.place(0, table.height)
+            warning.place(0, table.height + graph.height)
+        }
     }
 }
 
-/** Label and value pairs: labels muted on the left, values right-aligned. */
+/**
+ * One column of label and value lines: labels muted on the left, values right-aligned, each one
+ * text; the graph's key (a jewel in its line's colour) between them, on the lines it marks.
+ */
 @Composable
-private fun StatsColumn(rows: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+private fun StatsColumn(column: StatsColumnText, modifier: Modifier = Modifier) {
     // Small and tight: the panel sits over the game, so it should cover as little as it can.
+    val keys = remember(column.lines) { column.lines.map { GRAPH_KEY[it] } }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column { for ((label, _) in rows) Text(label, color = Sov.Slate400, style = STATS_TEXT) }
-        Column(horizontalAlignment = Alignment.End) {
-            for ((label, value) in rows) {
-                // The graph's key: a jewel in its line's colour beside each value it draws.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    GRAPH_KEY[label]?.let {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(it))
-                    }
-                    Text(value, color = Color.White, style = STATS_TEXT)
-                }
-            }
+        Text(column.labels, color = Sov.Slate400, style = STATS_TEXT)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (keys.any { it != null }) GraphKey(keys)
+            Text(
+                column.values,
+                color = Color.White,
+                style = STATS_TEXT,
+                textAlign = TextAlign.End,
+            )
         }
+    }
+}
+
+/** The graph's key: a jewel on each line that has a colour, one [STATS_TEXT] line apiece. */
+@Composable
+private fun GraphKey(keys: List<Color?>) {
+    val height = with(LocalDensity.current) { (STATS_TEXT.lineHeight * keys.size).toDp() }
+    Canvas(Modifier.size(6.dp, height)) {
+        val line = size.height / keys.size
+        val radius = size.width / 2
+        keys.forEachIndexed { i, colour ->
+            if (colour != null) drawCircle(colour, radius, Offset(radius, line * (i + 0.5f)))
+        }
+    }
+}
+
+/**
+ * Text laid out for drawing, kept by its text and style: the graph's marks and latest value
+ * change seldom, and only a changed one is measured again.
+ */
+private class TextCache(private val measurer: TextMeasurer) {
+    private val kept = HashMap<Pair<String, TextStyle>, TextLayoutResult>()
+
+    fun measure(text: String, style: TextStyle): TextLayoutResult {
+        val key = text to style
+        kept[key]?.let { return it }
+        // A minute of changing values at most: forgotten now and then rather than kept growing.
+        if (kept.size >= MAX) kept.clear()
+        return measurer.measure(text, style).also { kept[key] = it }
+    }
+
+    private companion object {
+        const val MAX = 64
     }
 }
 
@@ -1241,6 +1305,7 @@ private fun LatencyGraph(
     modifier: Modifier = Modifier,
 ) {
     val measurer = rememberTextMeasurer()
+    val texts = remember(measurer) { TextCache(measurer) }
     val label = remember {
         TextStyle(color = Sov.Slate500, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
     }
@@ -1262,7 +1327,7 @@ private fun LatencyGraph(
         samples()
         val top = history.scaleMaxMs()
         val latestText = history.latestMeasured?.let {
-            measurer.measure("${it.roundToInt()} ms", latest)
+            texts.measure("${it.roundToInt()} ms", latest)
         }
         val right = size.width - (latestText?.size?.width ?: 0) - 4.dp.toPx()
         fun y(ms: Double) = (size.height * (1 - ms / top)).toFloat()
@@ -1272,10 +1337,10 @@ private fun LatencyGraph(
         for (share in doubleArrayOf(1.0, 0.5)) {
             val ms = top * share
             drawLine(Sov.Edge, Offset(0f, y(ms)), Offset(right, y(ms)), strokeWidth = 1f)
-            val mark = measurer.measure("${ms.roundToInt()}", label)
+            val mark = texts.measure("${ms.roundToInt()}", label)
             drawText(mark, topLeft = Offset(0f, y(ms)))
             audioTop?.let {
-                val audioMark = measurer.measure("${(it * share).roundToInt()}", audioLabel)
+                val audioMark = texts.measure("${(it * share).roundToInt()}", audioLabel)
                 drawText(audioMark, topLeft = Offset(mark.size.width + 4.dp.toPx(), y(ms)))
             }
         }

@@ -188,26 +188,6 @@ class ApiTest {
     }
 
     @Test
-    fun readsIceServersFromTheJsonScalar() {
-        val servers = iceServers(
-            listOf(
-                mapOf("urls" to "stun:stun.example.org"),
-                mapOf("urls" to listOf("turn:a", "turn:b"), "username" to "u", "credential" to "c"),
-                mapOf("username" to "no urls"),
-                "junk",
-            ),
-        )
-        assertEquals(
-            listOf(
-                IceServer(listOf("stun:stun.example.org")),
-                IceServer(listOf("turn:a", "turn:b"), "u", "c"),
-            ),
-            servers,
-        )
-        assertTrue(iceServers(null).isEmpty())
-    }
-
-    @Test
     fun systemBadgesAndColours() {
         assertEquals(
             "software rendering",

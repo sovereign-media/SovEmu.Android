@@ -86,10 +86,14 @@ A module depends only on those below it; the graph is in `settings.gradle.kts`.
 
 ## Shared with the other clients
 
-- **The wire protocol** (`common/core/.../Protocol.kt`) mirrors
-  `SovEmu.Backend/SovEmu.Protocol/src/input.rs`, `SovEmu.Web/src/lib/protocol.ts` and SovEmu.iOS's
-  `Protocol.swift` byte for byte; `ProtocolTest` uses the same vectors. Change them all in the same
-  release.
+- **Playing a game follows SovEmu's `docs/GAMEPLAY.md`** (revision 2): `beginSession` (its
+  answer's ICE servers serve every connection of the game, the first made ready while the game
+  loads), then `startProgress` every 250 ms until `READY` (its session: send the offer) or
+  `FAILED` (`StartGame.kt`); the `input` and `control` DataChannels. The
+  wire protocol (`common/core/.../Protocol.kt`) mirrors `SovEmu.Protocol`'s `controller.rs` and
+  `control.rs`, `SovEmu.Web/src/lib/protocol.ts` and SovEmu.iOS's `Protocol.swift` byte for byte;
+  `ProtocolTest` reads a byte-for-byte copy of `SovEmu.Protocol/vectors.json`
+  (`common/core/src/test/resources/`). Change them all in the same release.
 - **Controllers follow SovEmu's `docs/CONTROLLERS.md`** (IDs, families, positional input names,
   keyboard `KeyboardEvent.code` names, defaults, hotkeys after mapping, one player per controller),
   implemented in `common/core/.../Controllers.kt`. Change it with the web and iOS clients. Gamepad

@@ -26,6 +26,23 @@ object Reconnect {
 /** A connection's state, as WebRTC's `PeerConnectionState` names it. */
 enum class PeerState { NEW, CONNECTING, CONNECTED, DISCONNECTED, FAILED, CLOSED }
 
+/** A DataChannel's state, as WebRTC's `DataChannel.State` names it. */
+enum class ChannelState { CONNECTING, OPEN, CLOSING, CLOSED }
+
+/**
+ * The game's connection, as [keepConnected] watches it: connected once the [peer] connection is
+ * and both channels, [input] and [control], are open (`docs/GAMEPLAY.md`, section 3). A channel
+ * that closes under a connected peer connection fails it: the game could take no input, or
+ * nothing that must arrive would.
+ */
+fun gameConnection(peer: PeerState, input: ChannelState, control: ChannelState): PeerState {
+    if (peer != PeerState.CONNECTED) return peer
+    if (input == ChannelState.OPEN && control == ChannelState.OPEN) return PeerState.CONNECTED
+    val closed = input == ChannelState.CLOSING || input == ChannelState.CLOSED ||
+        control == ChannelState.CLOSING || control == ChannelState.CLOSED
+    return if (closed) PeerState.FAILED else PeerState.CONNECTING
+}
+
 /** One connection to the game's session, made and closed by [keepConnected]. */
 interface PeerLink {
     /** Its state as it changes. */

@@ -4,7 +4,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.exp
 import kotlin.math.floor
-import media.sovereign.sovemu.core.graphql.StartProgressQuery
+import media.sovereign.sovemu.core.graphql.fragment.StartFields
 import media.sovereign.sovemu.core.graphql.type.StartPhase
 
 // The loading screen while a game starts, as the web client's (SovEmu.Web/src/lib/launch.ts):
@@ -16,7 +16,7 @@ import media.sovereign.sovemu.core.graphql.type.StartPhase
 // is exact; when the core reads a disc itself it is not, and the bar eases towards the end of
 // that phase instead (always moving, never arriving) while the megabytes read count up.
 
-/** What the server says about a start (the `startProgress` query). */
+/** What the server says about a start (`beginSession`, then `startProgress`). */
 data class StartStatus(
     val phase: StartPhase,
     val read: Double? = null,
@@ -24,10 +24,17 @@ data class StartStatus(
     val elapsedMs: Double = 0.0,
     val phaseMs: Double = 0.0,
     val error: String? = null,
+    /** The game, once [phase] is `READY`: what to connect to. */
+    val session: SessionInfo? = null,
+    /**
+     * The ICE servers for this game's connections (the relay's credentials last a day), so
+     * the connection is made ready while the game loads.
+     */
+    val iceServers: List<IceServer> = emptyList(),
 )
 
-fun StartProgressQuery.StartProgress.toStartStatus() =
-    StartStatus(phase, read, total, elapsedMs, phaseMs, error)
+fun StartFields.toStartStatus() =
+    StartStatus(phase, read, total, elapsedMs, phaseMs, error, session?.sessionFields, iceServers)
 
 /**
  * One line of the loading screen: [label], its [detail] (megabytes and seconds, or the error),
@@ -129,7 +136,7 @@ fun describeConnectionFailed(): LaunchView = LaunchView(
 )
 
 /**
- * The check of the player's connection before the stream starts (`0x83`, #243): the worker
+ * The check of the player's connection before the stream starts (`link`, #243): the worker
  * sends no video meanwhile, so it runs between the session being ready and the first picture.
  * The bar follows its time against its budget. Where the player is shows in a chip of its own
  * ([networkLabel]).

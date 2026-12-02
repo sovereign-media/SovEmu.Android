@@ -43,6 +43,11 @@ data class StatsReading(
     /** The selected candidate pair's two ends; null before ICE has chosen one. */
     val local: Candidate? = null,
     val remote: Candidate? = null,
+    /**
+     * The audio fields were read now; false: they are the last ones read ([ReceiverStats]
+     * reads the audio receiver less often), and its delays are kept as they were.
+     */
+    val audioFresh: Boolean = true,
 )
 
 /**
@@ -157,44 +162,45 @@ data class StreamStats(
     ).joinToString(" ")
 
     /**
-     * The worker's `client stats` message, sent every second while playing (the worker lowers
-     * the bitrate for a client that is not keeping up, and logs it): these values, the client
-     * ([client], `android 0.1.0 (Pixel 7, Android 14)`), whether TV game mode was asked for and
-     * the low-latency Wi-Fi lock is held, the decoder ([decoderName]) and the path
-     * ([clientPath]), in SovEmu.Protocol's `ClientStats` order. Sent from the moment the channel
+     * The worker's `stats` message, sent on the control channel every second while connected
+     * (the worker lowers the bitrate for a client that is not keeping up, and logs it): these
+     * values in the contract's order, unknown ones left out. Sent from the moment the channel
      * opens, before any video: the worker checks the connection first (#243), and needs the
-     * round trip and the relay's transport, which only this client can tell, to judge it.
+     * round trip and the relay's transport ([path]), which only this client can tell, to judge
+     * it. What rarely changes goes in [facts] instead, and the client's name with its offer.
      */
-    fun encode(
-        client: String,
-        gameMode: Boolean?,
-        wifiLock: Boolean?,
-        setup: DecoderSetup? = null,
-    ): ByteArray {
+    fun encode(): String = Protocol.encodeStats(
+        listOf(
+            "fps" to fps,
+            "frames_dropped" to framesDropped,
+            "decode_ms" to decodeMs,
+            "net_rtt_ms" to networkRttMs,
+            "path" to path,
+            "packets_lost" to packetsLost,
+            "jitter_ms" to jitterBufferMs,
+            "kbps" to kbps,
+            "width" to width,
+            "height" to height,
+            "input_rtt_p50_ms" to inputRttP50Ms,
+            "input_rtt_p95_ms" to inputRttP95Ms,
+            "input_to_frame_ms" to inputToFrameMs,
+            "estimate_ms" to estimateMs,
+        ),
+    )
+
+    /**
+     * This client's `facts` as this sample sees them: the decoder ([setup], or the software
+     * one the stats name) and whether it decodes in low-latency mode, whether TV game mode took
+     * ([gameMode]) and the low-latency Wi-Fi lock is held ([wifiLock]). Sent when they change.
+     */
+    fun facts(gameMode: Boolean?, wifiLock: Boolean?, setup: DecoderSetup? = null): Protocol.Facts {
         val software = softwareDecoder(setup)
-        return Protocol.encodeStats(
-            listOf(
-                "client" to client,
-                "estimate_ms" to estimateMs,
-                "input_to_frame_ms" to inputToFrameMs,
-                "input_rtt_p50_ms" to inputRttP50Ms,
-                "input_rtt_p95_ms" to inputRttP95Ms,
-                "net_rtt_ms" to networkRttMs,
-                "jitter_ms" to jitterBufferMs,
-                "decode_ms" to decodeMs,
-                "width" to width,
-                "height" to height,
-                "fps" to fps,
-                "kbps" to kbps,
-                "packets_lost" to packetsLost,
-                "frames_dropped" to framesDropped,
-                "game_mode" to gameMode,
-                "wifi_lock" to wifiLock,
-                // A software decoder has no low-latency mode to report.
-                "low_latency_decode" to if (software != null) null else setup?.lowLatency,
-                "decoder" to (software?.implementation ?: setup?.codec),
-                "path" to path,
-            ),
+        return Protocol.Facts(
+            decoder = software?.implementation ?: setup?.codec,
+            // A software decoder has no low-latency mode to report.
+            lowLatencyDecode = if (software != null) null else setup?.lowLatency,
+            gameMode = gameMode,
+            wifiLock = wifiLock,
         )
     }
 
@@ -219,6 +225,12 @@ data class StreamStats(
 class StatsSampler {
     private var last: StatsReading? = null
 
+    /** The last reading with fresh audio, and the audio delays it gave. */
+    private var lastAudio: StatsReading? = null
+    private var audioBufferMs: Double? = null
+    private var audioTargetMs: Double? = null
+    private var audioPlayoutMs: Double? = null
+
     /**
      * [inputRtts]: the recent input round trips in ms, in any order; [inputToFrameMs]: the
      * measured button→frame ([FrameLatency.medianMs]).
@@ -231,10 +243,34 @@ class StatsSampler {
         val prev = last
         last = now
         val sorted = inputRtts.sorted()
-        fun perFrame(total: (StatsReading) -> Double, count: (StatsReading) -> Double): Double? {
-            prev ?: return null
-            val n = count(now) - count(prev)
-            return if (n > 0) (total(now) - total(prev)) / n * 1000 else null
+        fun perFrame(
+            total: (StatsReading) -> Double,
+            count: (StatsReading) -> Double,
+            since: StatsReading? = prev,
+        ): Double? {
+            since ?: return null
+            val n = count(now) - count(since)
+            return if (n > 0) (total(now) - total(since)) / n * 1000 else null
+        }
+        if (now.audioFresh) {
+            // Over the time since the audio was last read, which may be several readings ago.
+            val since = lastAudio
+            lastAudio = now
+            audioBufferMs = perFrame(
+                StatsReading::audioJitterBufferDelay,
+                StatsReading::audioJitterBufferEmittedCount,
+                since,
+            )
+            audioTargetMs = perFrame(
+                StatsReading::audioJitterBufferTargetDelay,
+                StatsReading::audioJitterBufferEmittedCount,
+                since,
+            )
+            audioPlayoutMs = perFrame(
+                StatsReading::audioPlayoutDelay,
+                StatsReading::audioPlayoutSamples,
+                since,
+            )
         }
         val seconds = prev?.let { (now.atMs - it.atMs) / 1000.0 }?.takeIf { it > 0 }
         return StreamStats(
@@ -256,18 +292,9 @@ class StatsSampler {
             decoder = now.decoder,
             inputToFrameMs = inputToFrameMs,
             framesDropped = now.framesDropped,
-            audioBufferMs = perFrame(
-                StatsReading::audioJitterBufferDelay,
-                StatsReading::audioJitterBufferEmittedCount,
-            ),
-            audioTargetMs = perFrame(
-                StatsReading::audioJitterBufferTargetDelay,
-                StatsReading::audioJitterBufferEmittedCount,
-            ),
-            audioPlayoutMs = perFrame(
-                StatsReading::audioPlayoutDelay,
-                StatsReading::audioPlayoutSamples,
-            ),
+            audioBufferMs = audioBufferMs,
+            audioTargetMs = audioTargetMs,
+            audioPlayoutMs = audioPlayoutMs,
             path = clientPath(now.local),
         )
     }
@@ -385,4 +412,23 @@ internal fun percentile(sorted: List<Long>, p: Int): Long? {
     if (sorted.isEmpty()) return null
     val rank = ceil(p / 100.0 * sorted.size).toInt().coerceIn(1, sorted.size)
     return sorted[rank - 1]
+}
+
+/**
+ * One column of the stats overlay: its [labels] and its [values], each one text of a line per
+ * row, so a refresh lays out one text per column rather than one per row; and each line's label
+ * ([lines]), for the graph's key beside it. The labels change only when the set of rows does.
+ */
+data class StatsColumnText(val labels: String, val values: String, val lines: List<String>)
+
+/** The overlay's [rows] in two columns, the first filled top to bottom, then the second. */
+fun statsColumns(rows: List<Pair<String, String>>): List<StatsColumnText> {
+    val half = (rows.size + 1) / 2
+    return listOf(rows.subList(0, half), rows.subList(half, rows.size)).map { column ->
+        StatsColumnText(
+            labels = column.joinToString("\n") { it.first },
+            values = column.joinToString("\n") { it.second },
+            lines = column.map { it.first },
+        )
+    }
 }

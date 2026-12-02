@@ -24,8 +24,9 @@ Rules from the official Android testing guidance (tags point at the sources at t
   under Robolectric (each module's `src/test`; `TestApp` supplies the composition locals), so CI
   needs no emulator. Test D-pad traversal, initial focus and focus restoration this way.
   [CUI][SEM][FOC]
-- **Shared vectors**: `ProtocolTest` and `ControllersTest` use the same cases as the server's and
-  the other clients' tests; add a case to all of them together.
+- **Shared vectors**: `ProtocolTest` reads `vectors.json`, a copy of SovEmu's
+  `SovEmu.Protocol/vectors.json` (refresh it, never edit it), and `ControllersTest` uses the same
+  cases as the server's and the other clients' tests; add a case to all of them together.
 - Every fix for a crash or a regression lands with a test that would have caught it. Never
   measure performance in a unit test. (judgement)
 

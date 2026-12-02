@@ -142,14 +142,23 @@ class ReconnectTest {
     }
 
     @Test
-    fun `a new connection carries on the game's packet numbers`() {
-        // The worker remembers the last number it took across a reconnect, and drops anything
-        // no newer: numbers started again would leave the game deaf to input.
-        val sequence = InputSequence()
-        val first = List(3) { sequence.nextInput() }
-        val afterReconnect = sequence.nextInput()
-        assertEquals(listOf(1, 2, 3), first)
-        assertTrue(afterReconnect > first.last())
-        assertEquals(1, sequence.nextAnalog())
+    fun `the game is connected once the peer connection is and both channels are open`() {
+        val open = ChannelState.OPEN
+        val waiting = ChannelState.CONNECTING
+        assertEquals(PeerState.CONNECTED, gameConnection(PeerState.CONNECTED, open, open))
+        assertEquals(PeerState.CONNECTING, gameConnection(PeerState.CONNECTED, open, waiting))
+        assertEquals(PeerState.CONNECTING, gameConnection(PeerState.CONNECTED, waiting, open))
+        // Not yet connected, or in trouble: as the peer connection says, whatever the channels.
+        assertEquals(PeerState.CONNECTING, gameConnection(PeerState.CONNECTING, open, open))
+        assertEquals(PeerState.DISCONNECTED, gameConnection(PeerState.DISCONNECTED, open, open))
+        // A channel gone under a connected peer connection: made again.
+        assertEquals(
+            PeerState.FAILED,
+            gameConnection(PeerState.CONNECTED, open, ChannelState.CLOSED),
+        )
+        assertEquals(
+            PeerState.FAILED,
+            gameConnection(PeerState.CONNECTED, ChannelState.CLOSING, open),
+        )
     }
 }

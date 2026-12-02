@@ -40,10 +40,7 @@ import media.sovereign.sovemu.core.GameDecoration
 import media.sovereign.sovemu.core.GamePatch
 import media.sovereign.sovemu.core.HomeCollection
 import media.sovereign.sovemu.core.HomeFeed
-import media.sovereign.sovemu.core.IceServer
 import media.sovereign.sovemu.core.KeyValue
-import media.sovereign.sovemu.core.LONG_WAIT_HEADER
-import media.sovereign.sovemu.core.LongWaitInterceptor
 import media.sovereign.sovemu.core.MenuTrack
 import media.sovereign.sovemu.core.OAuthException
 import media.sovereign.sovemu.core.PadLayout
@@ -51,7 +48,6 @@ import media.sovereign.sovemu.core.SaveSlot
 import media.sovereign.sovemu.core.SearchGroup
 import media.sovereign.sovemu.core.ServerService
 import media.sovereign.sovemu.core.Session
-import media.sovereign.sovemu.core.SessionInfo
 import media.sovereign.sovemu.core.SignInConfig
 import media.sovereign.sovemu.core.SignInService
 import media.sovereign.sovemu.core.StartService
@@ -66,13 +62,12 @@ import media.sovereign.sovemu.core.graphql.AccountQuery
 import media.sovereign.sovemu.core.graphql.AddCheatMutation
 import media.sovereign.sovemu.core.graphql.ApproveDeviceCodeMutation
 import media.sovereign.sovemu.core.graphql.BackgroundQuery
+import media.sovereign.sovemu.core.graphql.BeginSessionMutation
 import media.sovereign.sovemu.core.graphql.CheatsQuery
-import media.sovereign.sovemu.core.graphql.ClientConfigQuery
 import media.sovereign.sovemu.core.graphql.CollectionChoicesQuery
 import media.sovereign.sovemu.core.graphql.ControllerMappingsQuery
 import media.sovereign.sovemu.core.graphql.ControlsQuery
 import media.sovereign.sovemu.core.graphql.CreateCollectionMutation
-import media.sovereign.sovemu.core.graphql.CurrentSessionQuery
 import media.sovereign.sovemu.core.graphql.DeleteCheatMutation
 import media.sovereign.sovemu.core.graphql.DisplayFiltersQuery
 import media.sovereign.sovemu.core.graphql.GameDecorationQuery
@@ -95,7 +90,6 @@ import media.sovereign.sovemu.core.graphql.SetFavouriteMutation
 import media.sovereign.sovemu.core.graphql.SetInCollectionMutation
 import media.sovereign.sovemu.core.graphql.SetPatchMutation
 import media.sovereign.sovemu.core.graphql.StartProgressQuery
-import media.sovereign.sovemu.core.graphql.StartSessionMutation
 import media.sovereign.sovemu.core.graphql.StopSessionMutation
 import media.sovereign.sovemu.core.graphql.SystemGamesQuery
 import media.sovereign.sovemu.core.graphql.SystemsQuery
@@ -104,7 +98,6 @@ import media.sovereign.sovemu.core.graphql.type.ClientCapabilitiesInput
 import media.sovereign.sovemu.core.graphql.type.ClientEventInput
 import media.sovereign.sovemu.core.graphql.type.ClientEventKind
 import media.sovereign.sovemu.core.graphql.type.DisplayFilter as DisplayFilterValue
-import media.sovereign.sovemu.core.iceServers
 import media.sovereign.sovemu.core.message
 import media.sovereign.sovemu.core.orThrow
 import media.sovereign.sovemu.core.toControls
@@ -281,7 +274,6 @@ class SovEmuApi(
      */
     val client: OkHttpClient = plain.newBuilder()
         .addInterceptor(BearerInterceptor(session))
-        .addInterceptor(LongWaitInterceptor)
         .build()
 
     /** One Apollo client per server address (the address changes at sign-in). */
@@ -342,12 +334,6 @@ class SovEmuApi(
         session.retryingUnauthenticated { apollo().query(q).execute().orThrow() }
     private suspend fun <D : Mutation.Data> mutate(m: Mutation<D>): D =
         session.retryingUnauthenticated { apollo().mutation(m).execute().orThrow() }
-
-    /** [mutate], for a mutation answered only once its work is done ([LongWaitInterceptor]). */
-    private suspend fun <D : Mutation.Data> mutateWaiting(m: Mutation<D>): D =
-        session.retryingUnauthenticated {
-            apollo().mutation(m).addHttpHeader(LONG_WAIT_HEADER, "1").execute().orThrow()
-        }
 
     /** An absolute URL for a path the API hands out (`/media/games/7/thumb`). */
     fun media(path: String?): String? = path?.let {
@@ -436,8 +422,6 @@ class SovEmuApi(
 
     /** The Account screen's facts: who is signed in, what they have played, the server's build. */
     suspend fun account(): AccountFacts = query(AccountQuery()).toFacts()
-    suspend fun iceServers(): List<IceServer> =
-        iceServers(query(ClientConfigQuery()).clientConfig.iceServers)
     suspend fun systems(): List<SystemSummary> = query(SystemsQuery()).systems.map {
         it.systemFields
     }
@@ -531,22 +515,18 @@ class SovEmuApi(
             ?: throw ApiException("NOT_FOUND", "No such system")
 
     /**
-     * Starts [gameId]; [startId] names the start, for [startProgress] meanwhile. With a [slot],
-     * the game continues from that save state, loaded as it starts (one the server cannot load
-     * is logged, and the game starts afresh).
+     * Starts [gameId], answered at once with its first status; [startId] names the start, for
+     * [startProgress] meanwhile. With a [slot], the game continues from that save state, loaded
+     * before it is ready (one the server cannot load is logged, and the game starts afresh).
      */
-    suspend fun startSession(gameId: Int, startId: String, slot: Int? = null): SessionInfo =
-        mutateWaiting(
-            StartSessionMutation(
-                gameId,
-                Optional.present(startId),
-                Optional.presentIfNotNull(slot),
-            ),
-        ).startSession.sessionFields
+    override suspend fun beginSession(gameId: Int, startId: String, slot: Int?): StartStatus =
+        mutate(
+            BeginSessionMutation(gameId, startId, Optional.presentIfNotNull(slot)),
+        ).beginSession.startFields.toStartStatus()
 
-    /** How far the start [startId] has got. */
+    /** How far the start [startId] has got; once `READY`, with its session. */
     override suspend fun startProgress(startId: String): StartStatus =
-        query(StartProgressQuery(startId)).startProgress.toStartStatus()
+        query(StartProgressQuery(startId)).startProgress.startFields.toStartStatus()
 
     /**
      * Sends the complete offer SDP, naming this app ([client]) and saying what this device can
@@ -566,11 +546,7 @@ class SovEmuApi(
         ),
     ).sessionOffer
 
-    /** This user's running game, if any (the server runs one a user). */
-    override suspend fun currentSession(): SessionInfo? =
-        query(CurrentSessionQuery()).currentSession?.sessionFields
-
-    override suspend fun stopSession(sessionId: String) {
+    suspend fun stopSession(sessionId: String) {
         mutate(StopSessionMutation(sessionId))
     }
     suspend fun states(gameId: Int): List<SaveSlot> =

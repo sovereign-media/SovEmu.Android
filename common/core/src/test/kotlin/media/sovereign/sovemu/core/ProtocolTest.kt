@@ -1,116 +1,145 @@
 package media.sovereign.sovemu.core
 
+import java.nio.ByteBuffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The same vectors as `input_layout_is_stable` in SovEmu.Protocol and protocol.test.ts. */
+/**
+ * The gameplay contract's messages against `vectors.json`, a byte-for-byte copy of SovEmu's
+ * `SovEmu.Backend/SovEmu.Protocol/vectors.json`, which the server's and the other clients'
+ * tests read too: refresh the copy when it changes, and add a case there rather than here.
+ */
 class ProtocolTest {
-    private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
+    private val vectors = Protocol.parseJson(
+        javaClass.getResource("/vectors.json")!!.readText(),
+    ) as Map<*, *>
+
+    private fun cases(group: String) = (vectors[group] as List<*>).map { it as Map<*, *> }
+
+    private fun hex(s: Any?) = (s as String).replace(" ", "").chunked(2)
+        .map { it.toInt(16).toByte() }.toByteArray()
+
+    private fun Any?.long() = (this as Double).toLong()
 
     @Test
-    fun encodesInputLikeTheRustReference() {
-        val encoded = Protocol.encodeInput(0x04030201, 0x08070605, intArrayOf(0x0a09))
-        assertArrayEquals(bytes(0x01, 1, 1, 2, 3, 4, 5, 6, 7, 8, 1, 0x09, 0x0a), encoded)
+    fun `controller state encodes as the vectors`() {
+        val cases = cases("controller_state")
+        assertTrue(cases.isNotEmpty())
+        for (case in cases) {
+            val m = case["message"] as Map<*, *>
+            val analog = (m["analog"] as List<*>?)?.map { port ->
+                val v = (port as List<*>).map { it.long().toInt() }
+                Protocol.Analog(v[0], v[1], v[2], v[3], v[4], v[5])
+            }
+            val encoded = Protocol.encodeState(
+                seq = m["seq"].long().toInt(),
+                clientTimeMs = m["client_time_ms"].long().toInt(),
+                fastForward = m["fast_forward"] == true,
+                rewind = m["rewind"] == true,
+                buttons = (m["buttons"] as List<*>).map { it.long().toInt() }.toIntArray(),
+                analog = analog,
+            )
+            assertArrayEquals("${case["name"]}", hex(case["hex"]), encoded)
+        }
     }
 
     @Test
-    fun encodesHotkeysLikeTheRustReference() {
-        assertArrayEquals(
-            bytes(0x02, 1, 0b11),
-            Protocol.encodeHotkeys(fastForward = true, rewind = true),
-        )
-        assertArrayEquals(
-            bytes(0x02, 1, 0b01),
-            Protocol.encodeHotkeys(fastForward = true, rewind = false),
-        )
-        assertArrayEquals(
-            bytes(0x02, 1, 0b10),
-            Protocol.encodeHotkeys(fastForward = false, rewind = true),
-        )
-        assertArrayEquals(
-            bytes(0x02, 1, 0b100),
-            Protocol.encodeHotkeys(fastForward = false, rewind = false, pause = true),
-        )
+    fun `acks decode as the vectors, read in place too`() {
+        val cases = cases("state_ack")
+        assertTrue(cases.isNotEmpty())
+        for (case in cases) {
+            val m = case["message"] as Map<*, *>
+            val bytes = hex(case["hex"])
+            assertEquals(
+                "${case["name"]}",
+                Protocol.Ack(m["seq"].long(), m["client_time_ms"].long(), m["frame"].long()),
+                Protocol.decodeAck(bytes),
+            )
+            // Two bytes into a buffer, as a DataChannel may hand it over.
+            val data = ByteBuffer.wrap(byteArrayOf(9, 9) + bytes)
+            data.position(2)
+            assertEquals(m["client_time_ms"].long(), Protocol.ackClientTimeMs(data))
+            assertEquals("the position is left alone", 2, data.position())
+        }
     }
 
     @Test
-    fun encodesAnalogLikeTheRustReference() {
-        // `analog_layout_is_stable_and_round_trips` in SovEmu.Protocol.
-        val encoded = Protocol.encodeAnalog(
-            0x04030201,
-            listOf(Protocol.Analog(-32768, 32767, 1, -2, 0, 0x1234)),
-        )
-        assertArrayEquals(
-            bytes(
-                0x03, 1, 1, 2, 3, 4, 1, 0x00, 0x80, 0xff, 0x7f, 1, 0, 0xfe, 0xff, 0, 0, 0x34, 0x12,
-            ),
-            encoded,
-        )
-        // Out-of-range values clamp rather than wrap.
-        val clamped = Protocol.encodeAnalog(0, listOf(Protocol.Analog(lx = 40000)))
-        assertArrayEquals(bytes(0xff, 0x7f), clamped.copyOfRange(7, 9))
+    fun `anything but an ack is not read as one`() {
+        val ack = hex(cases("state_ack").first()["hex"])
+        assertNull(Protocol.decodeAck(ack.copyOf(12)))
+        assertNull(Protocol.decodeAck(byteArrayOf(0x81.toByte()) + ack.copyOfRange(1, 13)))
+        assertEquals(-1L, Protocol.ackClientTimeMs(ByteBuffer.wrap(hex("10 01000000"))))
+        // Unsigned: past 2^31 stays positive.
+        val big = Protocol.decodeAck(hex("90 ffffffff ffffffff ffffffff"))
+        assertEquals(Protocol.Ack(0xffff_ffffL, 0xffff_ffffL, 0xffff_ffffL), big)
     }
 
     @Test
-    fun decodesTheRustReferenceAck() {
-        val ack = Protocol.decodeAck(bytes(0x81, 1, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0))
-        assertEquals(Protocol.Ack(1, 2, 3), ack)
-        // Unsigned: a sequence number past 2^31 stays positive.
-        val big = Protocol.decodeAck(bytes(0x81, 1, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0))
-        assertEquals(0xffff_ffffL, big?.seq)
-    }
-
-    @Test
-    fun rejectsOtherMessages() {
-        assertNull(Protocol.decodeAck(bytes(0x81, 1)))
-        assertNull(Protocol.decodeAck(bytes(0x01, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)))
-        assertNull(Protocol.decodeAck(bytes(0x81, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)))
-    }
-
-    @Test
-    fun capsPortsAtFourAndNumbersButtonsLikeLibretro() {
-        assertEquals(19, Protocol.encodeInput(1, 0, intArrayOf(1, 2, 3, 4, 5)).size)
+    fun `ports are capped at four and buttons numbered as libretro's`() {
+        assertEquals(11 + 2 * 4, Protocol.encodeState(1, 0, false, false, IntArray(5)).size)
         assertEquals(1, Button.B.bit)
         assertEquals(1 shl 3, Button.START.bit)
         assertEquals(1 shl 8, Button.A.bit)
+        // Out-of-range stick values clamp rather than wrap.
+        val clamped = Protocol.encodeState(
+            1,
+            0,
+            false,
+            false,
+            IntArray(1),
+            listOf(Protocol.Analog(lx = 40000)),
+        )
+        assertArrayEquals(hex("ff7f"), clamped.copyOfRange(13, 15))
     }
 
-    @Test
-    fun encodesStatsLikeTheRustReference() {
-        // `stats_are_json_after_the_header` in SovEmu.Protocol: only the known values, in order.
-        val encoded = Protocol.encodeStats(
-            listOf(
-                "jitter_ms" to 1.5,
-                "kbps" to null,
-                "fps" to Double.NaN,
-                "packets_lost" to 2L,
-                "frames_dropped" to 3L,
-            ),
-        )
-        val json = """{"jitter_ms":1.5,"packets_lost":2,"frames_dropped":3}"""
-        assertArrayEquals(bytes(0x04, 1) + json.toByteArray(), encoded)
-    }
+    private fun controlIn(name: String) =
+        cases("control_in").first { it["name"] == name }["json"] as String
 
     @Test
-    fun statsRoundToOneDecimalAndQuoteText() {
-        val encoded = Protocol.encodeStats(
-            listOf(
-                "client" to "android \"tv\"",
-                "fps" to 59.94,
-                "estimate_ms" to 40.0,
-                "game_mode" to true,
-            ),
-        )
+    fun `pause, facts and stats encode as the vectors`() {
+        assertEquals(controlIn("pause"), Protocol.encodePause(true))
         assertEquals(
-            """{"client":"android \"tv\"","fps":59.9,"estimate_ms":40,"game_mode":true}""",
-            String(encoded.copyOfRange(2, encoded.size)),
+            controlIn("facts"),
+            Protocol.Facts(
+                decoder = "c2.android.vp9.decoder",
+                lowLatencyDecode = true,
+                gameMode = true,
+                wifiLock = false,
+            ).encode(),
+        )
+        // The stats vector's values, in StreamStats.encode's order.
+        val stats = Protocol.parseJson(controlIn("stats")) as Map<*, *>
+        val keys = listOf(
+            "fps", "frames_dropped", "decode_ms", "net_rtt_ms", "path", "packets_lost",
+            "jitter_ms", "kbps", "width", "height", "input_rtt_p50_ms", "input_rtt_p95_ms",
+            "input_to_frame_ms", "estimate_ms",
+        )
+        assertEquals(keys.toSet() + "type", stats.keys)
+        assertEquals(controlIn("stats"), Protocol.encodeStats(keys.map { it to stats[it] }))
+    }
+
+    @Test
+    fun `control messages leave out what is not known and quote text`() {
+        assertEquals("""{"type":"facts"}""", Protocol.Facts().encode())
+        assertEquals(
+            """{"type":"stats","path":"a \"b\"","fps":59.9,"kbps":40}""",
+            Protocol.encodeStats(
+                listOf(
+                    "path" to "a \"b\"",
+                    "fps" to 59.94,
+                    "decode_ms" to Double.NaN,
+                    "jitter_ms" to null,
+                    "kbps" to 40.0,
+                ),
+            ),
         )
     }
 
     @Test
-    fun `stats round as JavaScript's Math round does`() {
+    fun `numbers round as JavaScript's Math round does`() {
         // Halves go up, towards +infinity, on the product as a double; -0 is 0.
         val cases = mapOf(
             1.05 to "1.1",
@@ -125,143 +154,91 @@ class ProtocolTest {
         for ((x, want) in cases) assertEquals("$x", want, Protocol.number(x))
     }
 
+    private fun controlOut(name: String) =
+        Protocol.decodeControl(cases("control_out").first { it["name"] == name }["json"] as String)
+
     @Test
-    fun `a stats message too long for the worker drops its text first`() {
-        val long = "x".repeat(Protocol.MAX_STATS_BYTES)
-        val encoded = Protocol.encodeStats(listOf("client" to long, "fps" to 60.0))
-        assertEquals("""{"fps":60}""", String(encoded.copyOfRange(2, encoded.size)))
-        val short = Protocol.encodeStats(listOf("client" to "app", "fps" to 60.0))
-        assertEquals("""{"client":"app","fps":60}""", String(short.copyOfRange(2, short.size)))
+    fun `link and pipeline decode as the vectors, and an unknown type is ignored`() {
+        assertEquals(4, cases("control_out").size)
+        assertEquals(
+            Protocol.Link(
+                state = Protocol.Link.PROBING,
+                elapsedMs = 400,
+                budgetMs = 2000,
+                path = "direct",
+                estimateKbps = 3000,
+            ),
+            controlOut("link, probing"),
+        )
+        assertEquals(
+            Protocol.Link(
+                state = Protocol.Link.DONE,
+                elapsedMs = 1250,
+                budgetMs = 2000,
+                path = "relay-udp",
+                estimateKbps = 9000,
+                startKbps = 6500,
+                rttMs = 18.5,
+                stoppedBy = "steady",
+            ),
+            controlOut("link, done"),
+        )
+        assertEquals(
+            Protocol.Pipeline(
+                rendererSoftware = false,
+                video = Protocol.PipelineVideo(
+                    codec = "vp9",
+                    encoder = "libvpx",
+                    hardware = false,
+                    width = 256,
+                    height = 224,
+                    fps = 60.0988,
+                    kbps = 5000,
+                    estimateKbps = 9000,
+                ),
+                audio = Protocol.PipelineAudio(codec = "opus", sourceHz = 32040.5, kbps = 128),
+                runAhead = 0,
+            ),
+            controlOut("pipeline"),
+        )
+        assertNull(controlOut("unknown type"))
     }
 
     @Test
-    fun `a link report supersedes the first, a later probing one, and the result`() {
-        // The same cases as `supersedes` in SovEmu.Web's link.test.ts.
-        fun probing(elapsedMs: Int) = Protocol.Link(Protocol.Link.PROBING, elapsedMs)
-        val done = Protocol.Link(Protocol.Link.DONE, 1600, startKbps = 12_000)
-        assertEquals(true, probing(0).supersedes(null))
-        assertEquals(true, probing(400).supersedes(probing(200)))
-        assertEquals(true, done.supersedes(probing(400)))
-        assertEquals(false, probing(200).supersedes(probing(400)))
-        assertEquals(false, probing(1800).supersedes(done))
-        assertEquals(true, done.copy(startKbps = 9000).supersedes(done))
-    }
-
-    private fun pipeline(json: String) =
-        byteArrayOf(0x82.toByte(), 1) + json.toByteArray(Charsets.UTF_8)
-
-    /** The same message as `pipeline_layout_is_stable` in SovEmu.Protocol and protocol.test.ts. */
-    @Test
-    fun decodesTheRustReferencePipeline() {
-        val json = """{"renderer":"llvmpipe","renderer_software":true,"video":{"codec":"h264",""" +
-            """"encoder":"x264","hardware":false,""" +
-            """"fallbacks":[{"encoder":"vaapi","reason":"no device"}],""" +
-            """"width":256,"height":224,"fps":60.0,"kbps":3500,"limited_by":"client",""" +
-            """"estimate_kbps":4200},""" +
-            """"audio":{"codec":"opus","source_hz":32040.0,"kbps":128},""" +
-            """"run_ahead":1}"""
+    fun `a pipeline tolerates missing and unknown keys and fallbacks`() {
+        assertEquals(Protocol.Pipeline(), Protocol.decodeControl("""{"type":"pipeline"}"""))
         assertEquals(
             Protocol.Pipeline(
                 renderer = "llvmpipe",
-                rendererSoftware = true,
                 video = Protocol.PipelineVideo(
-                    codec = "h264",
-                    encoder = "x264",
-                    hardware = false,
+                    codec = "vp9",
                     fallbacks = listOf(Protocol.Fallback("vaapi", "no device")),
-                    width = 256,
-                    height = 224,
-                    fps = 60.0,
-                    kbps = 3500,
                     limitedBy = "client",
-                    estimateKbps = 4200,
                 ),
-                audio = Protocol.PipelineAudio(codec = "opus", sourceHz = 32040.0, kbps = 128),
-                runAhead = 1,
             ),
-            Protocol.decodePipeline(pipeline(json)),
-        )
-    }
-
-    @Test
-    fun pipelineToleratesMissingAndUnknownKeys() {
-        assertEquals(Protocol.Pipeline(), Protocol.decodePipeline(pipeline("{}")))
-        val decoded = Protocol.decodePipeline(
-            pipeline(
-                """{"future":{"a":[1,2,null]},"renderer":null,""" +
-                    """"video":{"codec":"vp8","extra":true},"run_ahead":"two"}""",
+            Protocol.decodeControl(
+                """{"type":"pipeline","future":{"a":[1,2,null]},"renderer":"llvmpipe",""" +
+                    """"video":{"codec":"vp9","extra":true,"limited_by":"client",""" +
+                    """"fallbacks":[{"encoder":"vaapi","reason":"no device"}]},""" +
+                    """"run_ahead":"two"}""",
             ),
-        )
-        assertEquals(Protocol.Pipeline(video = Protocol.PipelineVideo(codec = "vp8")), decoded)
-    }
-
-    @Test
-    fun rejectsWhatIsNotAPipeline() {
-        assertNull(Protocol.decodePipeline(bytes(0x82, 1)))
-        assertNull(Protocol.decodePipeline(byteArrayOf(0x81.toByte(), 1) + "{}".toByteArray()))
-        assertNull(Protocol.decodePipeline(byteArrayOf(0x82.toByte(), 2) + "{}".toByteArray()))
-        assertNull(Protocol.decodePipeline(pipeline("[]")))
-        assertNull(Protocol.decodePipeline(pipeline("\"h264\"")))
-        assertNull(Protocol.decodePipeline(pipeline("{\"renderer\":")))
-        assertNull(
-            Protocol.decodePipeline(
-                pipeline("{\"a\":\"" + "x".repeat(Protocol.MAX_PIPELINE_BYTES) + "\"}"),
-            ),
-        )
-        // An ack's decoder leaves a pipeline alone, so the app can try each in turn.
-        assertNull(Protocol.decodeAck(pipeline("{\"renderer\":\"llvmpipe\",\"run_ahead\":0}")))
-    }
-
-    private fun link(json: String, type: Int = 0x83) =
-        byteArrayOf(type.toByte(), 1) + json.toByteArray(Charsets.UTF_8)
-
-    /** `LINK_VECTOR` in SovEmu.Protocol and protocol.test.ts. */
-    @Test
-    fun decodesTheRustReferenceLink() {
-        val json = """{"state":"done","elapsed_ms":640,"budget_ms":2000,"path":"relay-udp",""" +
-            """"estimate_kbps":18200,"start_kbps":12000,"rtt_ms":24.5,"stopped_by":"ceiling"}"""
-        assertEquals(
-            Protocol.Link(
-                state = "done",
-                elapsedMs = 640,
-                budgetMs = 2000,
-                path = "relay-udp",
-                estimateKbps = 18200,
-                startKbps = 12000,
-                rttMs = 24.5,
-                stoppedBy = "ceiling",
-            ),
-            Protocol.decodeLink(link(json)),
-        )
-    }
-
-    @Test
-    fun readsACheckStillRunningAndRefusesAnythingElse() {
-        // While probing the worker has no result yet: the app must still read the progress.
-        val probing = Protocol.decodeLink(
-            link("""{"state":"probing","elapsed_ms":100,"newer":1}"""),
-        )
-        assertEquals(Protocol.Link(state = "probing", elapsedMs = 100), probing)
-        assertEquals("", Protocol.decodeLink(link("""{"state":"later"}"""))?.state)
-        assertNull(Protocol.decodeLink(link("[1]")))
-        assertNull(Protocol.decodeLink(link("{}", type = 0x82)))
-        assertNull(Protocol.decodeLink(bytes(0x83, 1)))
-        assertNull(
-            Protocol.decodeLink(link("{\"a\":\"" + "x".repeat(Protocol.MAX_LINK_BYTES) + "\"}")),
-        )
-        // Each decoder leaves the other's messages alone, so the app can try each in turn.
-        assertNull(Protocol.decodePipeline(link("{}")))
-    }
-
-    @Test
-    fun thePipelineCarriesTheCheckOnceDone() {
-        val decoded = Protocol.decodePipeline(
-            pipeline("""{"link":{"state":"done","path":"lan","start_kbps":9000}}"""),
         )
         assertEquals(
-            Protocol.Link(state = "done", path = "lan", startKbps = 9000),
-            decoded?.link,
+            "",
+            (Protocol.decodeControl("""{"type":"link","state":"later"}""") as Protocol.Link).state,
         )
-        assertNull(Protocol.decodePipeline(pipeline("{}"))?.link)
+    }
+
+    @Test
+    fun `what is not a control message is refused`() {
+        assertNull(Protocol.decodeControl("[]"))
+        assertNull(Protocol.decodeControl("\"link\""))
+        assertNull(Protocol.decodeControl("""{"state":"done"}"""))
+        assertNull(Protocol.decodeControl("""{"type":"link","state":"""))
+        assertNull(
+            Protocol.decodeControl(
+                """{"type":"link","a":"""" + "x".repeat(Protocol.MAX_CONTROL_BYTES) + "\"}",
+            ),
+        )
     }
 }
