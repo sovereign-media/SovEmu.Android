@@ -108,4 +108,19 @@ class UsbPadsTest {
         assertEquals(13, UsbPads.rumble(UsbPadKind.XBOX_ONE, 1f, 7)!!.size)
         assertNull(UsbPads.rumble(UsbPadKind.SWITCH_PRO, 1f, 0))
     }
+
+    @Test
+    fun aStickPressesTheWayItPointsMostAndLetsGoOnlyWhenWellBack() {
+        assertNull("resting", stickDirection(0.1f, -0.2f, null))
+        assertEquals("up", stickDirection(0.3f, -0.6f, null))
+        assertEquals("right", stickDirection(0.9f, 0.4f, null))
+        assertEquals("left", stickDirection(-0.7f, 0f, null))
+        assertEquals("down", stickDirection(0f, 1f, null))
+        // Under the press threshold but over the release one: held stays, nothing new presses.
+        assertEquals("up", stickDirection(0f, -0.4f, "up"))
+        assertNull(stickDirection(0f, -0.4f, null))
+        assertNull("back under the release threshold", stickDirection(0f, -0.3f, "up"))
+        // Swung round to the side: the held direction's own axis has gone, so the new one wins.
+        assertEquals("right", stickDirection(0.9f, -0.2f, "up"))
+    }
 }

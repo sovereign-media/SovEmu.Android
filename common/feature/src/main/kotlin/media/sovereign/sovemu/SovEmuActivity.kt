@@ -3,6 +3,8 @@ package media.sovereign.sovemu
 import android.app.Instrumentation
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
@@ -122,7 +124,14 @@ abstract class SovEmuActivity : ComponentActivity() {
         // Anything else through Android's input, to whichever of this app's windows has the
         // focus (an open menu is a window of its own).
         inject = { event -> injector.execute { injectKey(event) } },
+        // The stick's repeats in the menus, on the main thread the pad's reports arrive on.
+        after = { delayMs, block ->
+            val run = Runnable(block)
+            usbRepeats.postDelayed(run, delayMs)
+            ({ usbRepeats.removeCallbacks(run) })
+        },
     )
+    private val usbRepeats = Handler(Looper.getMainLooper())
 
     /** Injects off the main thread, which Android's injection must not be called from, in order. */
     private val injector = Executors.newSingleThreadExecutor()
@@ -273,6 +282,7 @@ abstract class SovEmuActivity : ComponentActivity() {
     override fun onDestroy() {
         music.release()
         usbPads.stop()
+        usbRepeats.removeCallbacksAndMessages(null)
         injector.shutdown()
         controller.stop()
         super.onDestroy()
