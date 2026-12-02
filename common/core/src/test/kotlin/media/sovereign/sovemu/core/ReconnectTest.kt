@@ -33,10 +33,13 @@ class ReconnectTest {
     private var gaveUp = false
 
     private fun TestScope.start(make: (Int) -> FakeLink = { FakeLink() }) = launch {
-        keepConnected({ attempt ->
-            attempts += attempt
-            make(attempt).also { links += it }
-        })
+        keepConnected(
+            { attempt ->
+                attempts += attempt
+                make(attempt).also { links += it }
+            },
+            now = { testScheduler.currentTime },
+        )
         gaveUp = true
     }
 
@@ -114,6 +117,28 @@ class ReconnectTest {
         runCurrent()
         assertEquals(listOf(0, 1, 2, 3), attempts)
         assertTrue(gaveUp)
+    }
+
+    @Test
+    fun `a connection that stayed up earns the reconnects back`() = runTest {
+        val job = start()
+        // Three drops soon after connecting use up the reconnects...
+        repeat(3) { i ->
+            runCurrent()
+            links[i].mutable.value = PeerState.CONNECTED
+            runCurrent()
+            links[i].mutable.value = PeerState.FAILED
+        }
+        runCurrent()
+        assertEquals(listOf(0, 1, 2, 3), attempts)
+        // ...but the last stays up long enough, so its drop starts the count again.
+        links[3].mutable.value = PeerState.CONNECTED
+        advanceTimeBy(Reconnect.REFILL_MS)
+        links[3].mutable.value = PeerState.FAILED
+        runCurrent()
+        assertEquals(listOf(0, 1, 2, 3, 1), attempts)
+        assertTrue("still playing", !gaveUp)
+        job.cancel()
     }
 
     @Test
