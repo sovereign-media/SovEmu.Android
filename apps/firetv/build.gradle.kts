@@ -19,6 +19,12 @@ android {
     )
 }
 
+// Every Fire TV is ARM: its release ships the 64- and 32-bit ARM APKs, and a universal APK of
+// those two (the Fire TV Stick 4K and older are 32-bit).
+sovemuApp {
+    releaseAbis.set(listOf("arm64-v8a", "armeabi-v7a"))
+}
+
 dependencies {
     implementation(project(":common:feature-tv"))
     // Installs the shipped baseline profile on first run, so a sideloaded app starts compiled.

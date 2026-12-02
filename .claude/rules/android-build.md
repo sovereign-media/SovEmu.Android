@@ -30,6 +30,23 @@ paths:
   configuration cache are on; check a new property against AGP's deprecations before adding it.
   Debug builds package native code only for `arm64-v8a` and `x86_64` (`-Pabi=` for others, or
   `all`); release keeps every ABI. Iterate on debug, never on release.
+- **The debug build is an app of its own**: `applicationIdSuffix = ".debug"`, labelled "SovEmu
+  Debug", so it installs beside a release and never over it. adb commands that name a debug
+  install name `….debug` (`media.sovereign.sovemu.firetv.debug`).
+- **Releases are cut by tag** (`.github/workflows/release.yml`): `vX.Y.Z-rc.N`, then `vX.Y.Z` on
+  the same commit, on `main`; no bleeding channel. The tag is the only place the version is set:
+  `-Psovemu.version` stamps `versionName` and `versionCode` (`ReleaseVersion`: ascending from rc to
+  release, plus an ABI digit) and splits each app into one APK per ABI and a universal one
+  (`sovemuApp { releaseAbis }`: the Fire TV app ships ARM only). Any other build is `0.0.0-dev`.
+  SovEmu's reusable `release-tag.yml` checks the tag and `release-publish.yml` makes the GitHub
+  release, its notes generated from the merged pull requests since the previous `vX.Y.Z`
+  (`.github/release.yml` filters them).
+- **Release builds are signed with the release key when the machine has it**: the
+  `sovemu.keystore`, `sovemu.keystore.password`, `sovemu.key.alias` and `sovemu.key.password`
+  Gradle properties (`~/.gradle/gradle.properties`), or `SOVEMU_KEYSTORE…` in the environment,
+  which release.yml sets from the repository's `ANDROID_KEY…` secrets. Otherwise the debug key.
+  A versioned build with no key fails, and release.yml checks each APK's certificate. The key is
+  never in the repository, and losing it means no release can ever install over the last.
 - **Performance is judged on the R8 release build** (`assembleRelease`), compiled with its profile
   (`adb shell cmd package compile -m speed-profile`), or with Macrobenchmark / `dumpsys gfxinfo`;
   never on a debug build.
