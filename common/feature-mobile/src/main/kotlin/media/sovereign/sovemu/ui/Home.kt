@@ -92,9 +92,8 @@ private const val ADVANCE_MS = 9000L
 /**
  * Home, as the web client's: a hero of featured games over rows of games to continue, systems
  * and recently added games. The D-pad moves between rows and along them; on the hero, left and
- * right change game and A opens its details. A "Continue playing" card opens a panel here (where the player
- * left off, Continue, Game details); any other game card opens the game's own panel, here over
- * Home (a system card opens its page). X searches every system.
+ * right change game and A opens its details. Every game card opens the game's panel, here over Home (a system
+ * card opens its page). X searches every system.
  */
 @Composable
 fun HomeScreen(
@@ -151,18 +150,8 @@ private fun HomeContent(
     var heroIndex by rememberSaveable { mutableIntStateOf(0) }
     val heroHeight = remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    // The "Continue playing" game whose panel is open, kept across a game and Game details.
-    var resumeId by rememberSaveable { mutableStateOf<Int?>(null) }
-    val resume = remember(resumeId, feed) {
-        resumeId?.let { id ->
-            feed.recent.firstOrNull {
-                it.id ==
-                    id
-            }
-        }
-    }
-    // The game whose details panel is open over Home (the hero's Details, or Game details from
-    // Continue), and the card the focus goes back to when it closes.
+    // The game whose details panel is open over Home, and the card the focus goes back to when
+    // it closes.
     var detailsId by rememberSaveable { mutableStateOf<Int?>(null) }
     var detailsFrom by rememberSaveable { mutableStateOf("hero") }
     val details = remember(detailsId, feed) { detailsId?.let(feed::game) }
@@ -180,20 +169,11 @@ private fun HomeContent(
     }
     BackHandler(enabled = details != null, onBack = ::closeDetails)
     // Back from a game with a panel open: the panel takes the focus, not the card behind it.
-    remember { if (resumeId != null || detailsId != null) memory.pending = null }
-    fun closeResume() {
-        val id = resumeId ?: return
-        resumeId = null
-        scope.launch {
-            withFrameNanos { }
-            memory.focus("recent:$id")
-        }
-    }
-    BackHandler(enabled = resume != null, onBack = ::closeResume)
+    remember { if (detailsId != null) memory.pending = null }
     Box(
         // X (the top face button) searches every system, as on the web.
         modifier.fillMaxSize().onPreviewKeyEvent { e ->
-            if (resume == null && details == null && e.type == KeyEventType.KeyDown &&
+            if (details == null && e.type == KeyEventType.KeyDown &&
                 (e.key == Key.ButtonY || e.key == Key.Search)
             ) {
                 onSearch()
@@ -251,8 +231,7 @@ private fun HomeContent(
                                 memory = memory,
                                 key = "recent:${g.id}",
                             ) {
-                                resumeId =
-                                    g.id
+                                openDetails(g, "recent:${g.id}")
                             }
                         }
                     }
@@ -329,19 +308,6 @@ private fun HomeContent(
                 }
             }
         }
-        ContinuePanel(
-            resume,
-            resume?.let { byId[it.system] },
-            onClose = ::closeResume,
-            onPlay = { start -> resume?.let { onPlay(it, start) } },
-            // The game's own panel, here over Home; closing it comes back to its card.
-            onDetails = {
-                resume?.let { g ->
-                    resumeId = null
-                    openDetails(g, "recent:${g.id}")
-                }
-            },
-        )
         GamePanelHost(
             details,
             details?.let { byId[it.system] },

@@ -32,11 +32,12 @@ fun game(
     modes: List<String> = emptyList(),
     series: List<String> = emptyList(),
     themes: List<String> = emptyList(),
+    description: String? = null,
 ): Game = Game(
     id = id, system = "nes", title = title, fileTitle = null, tags = emptyList(),
     path = "nes/$title.nes", size = 0.0,
     lastPlayedAt = null, playCount = playCount, image = null, imageSmall = null, cover = null,
-    thumb = null, video = null, description = null,
+    thumb = null, video = null, description = description,
     imageAspect = null, thumbAspect = null,
     releaseDate = null, developer = null, publisher = null, genre = null, genres = emptyList(),
     players = null, rating = rating, esrb = esrb, esrbBadgeUrl = esrbBadgeUrl,

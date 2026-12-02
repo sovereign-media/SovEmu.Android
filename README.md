@@ -182,9 +182,8 @@ checkout this is a submodule of, and the build tells you which operations no lon
   minimal post-processing) for as long as the app is on screen, not per game, since some TVs
   blink at each switch. Off, the TV keeps its own picture mode. The low-latency Wi-Fi lock is
   separate and held only while a game plays.
-- **Continue playing** (Home): a card opens the game's panel on its system's page, to Continue
-  from the auto save or Start over; Back from the panel returns to Home on the same card. The
-  hero's Play starts at once.
+- **Continue playing** (Home): a card opens the game's panel over Home, to Continue from the
+  auto save or Start over; Back closes it onto the same card. The hero's Play starts at once.
 
 ## Licence
 
