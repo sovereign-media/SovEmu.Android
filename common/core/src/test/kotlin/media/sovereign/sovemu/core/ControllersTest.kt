@@ -608,6 +608,30 @@ class ControllersTest {
         assertFalse(touchControlsWanted(touchscreen = false, devices = emptyList()))
     }
 
+    /**
+     * A TV with only its remote (which is never a device here: [Controllers.isRemote]) asks for a
+     * controller; a pad or a keyboard can play, and so can a touch screen, with its controls.
+     */
+    @Test
+    fun aControllerIsAskedForOnlyWithNothingAtAllToPlayWith() {
+        val pad = InputDeviceInfo(
+            7,
+            "Pad",
+            Controllers.identify(0x045e, 0x0b13, "Xbox Wireless Controller"),
+            0,
+        )
+        val keyboard = InputDeviceInfo(
+            InputMixer.KEYBOARD_DEVICE,
+            "Keyboard",
+            Controllers.identify(0, 0, "Keyboard"),
+            0,
+        )
+        assertTrue(controllerNeeded(touchscreen = false, devices = emptyList()))
+        assertFalse(controllerNeeded(touchscreen = false, devices = listOf(pad)))
+        assertFalse(controllerNeeded(touchscreen = false, devices = listOf(keyboard)))
+        assertFalse(controllerNeeded(touchscreen = true, devices = emptyList()))
+    }
+
     @Test
     fun aPlayerIsNeverTwoDevices() {
         val players = Players()

@@ -33,6 +33,8 @@ fun EntryProviderScope<Route>.sharedRoutes(app: AppRoutes) = with(app) {
         entry<Route.Play>({ it.key }) { r ->
             val touchControls by presence.touchControls
                 .collectAsStateWithLifecycle(presence.touchControlsNow)
+            val controllerNeeded by presence.controllerNeeded
+                .collectAsStateWithLifecycle(presence.controllerNeededNow)
             val player = hiltViewModel<
                 PlayerViewModel,
                 PlayerViewModel.Factory,
@@ -45,6 +47,7 @@ fun EntryProviderScope<Route>.sharedRoutes(app: AppRoutes) = with(app) {
                 r.start,
                 controller,
                 touchControls,
+                controllerNeeded = controllerNeeded,
                 stats = statsOn,
                 onStatsChange = {
                     statsOn = it
