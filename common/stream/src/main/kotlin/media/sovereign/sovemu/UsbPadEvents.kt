@@ -11,7 +11,7 @@ import media.sovereign.sovemu.core.stickDirection
 
 /**
  * A USB pad's state ([UsbControllers]) as the key and motion events Android would have sent for
- * it: the game, the remap screen, the screensaver and the menus then take a USB pad exactly as
+ * it: the game, the remap screen and the menus then take a USB pad exactly as
  * any other.
  *
  * Where they go depends on what is on screen. A game being played, or the remap screen waiting

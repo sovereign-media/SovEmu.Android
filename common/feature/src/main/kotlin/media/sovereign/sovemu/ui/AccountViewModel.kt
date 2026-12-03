@@ -35,8 +35,8 @@ enum class AccountTab(val label: String) {
 /**
  * The Account screen, as Sovereign.Android's `AccountViewModel`: the `Account` query's facts,
  * written out for both surfaces ([profile]), and the server's uptime, which ticks on its own
- * flow ([uptime]). The settings (music, the screensaver) are the app's own, kept by the shell
- * that plays the music and runs the screensaver, and reach the screen through its `Nav`.
+ * flow ([uptime]). The settings (music) are the app's own, kept by the shell that plays the
+ * music, and reach the screen through its `Nav`.
  */
 @HiltViewModel
 class AccountViewModel @Inject constructor(

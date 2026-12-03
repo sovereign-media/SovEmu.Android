@@ -54,7 +54,6 @@ private fun tabKey(tab: AccountTab) = "account:tab:${tab.name}"
 private const val CHANGE_USER = "account:change-user"
 private const val SIGN_OUT = "account:sign-out"
 private const val MUSIC = "account:music"
-private const val SCREENSAVER = "account:screensaver"
 private const val CONTROLLERS = "account:controllers"
 private const val DISPLAY_FILTERS = "account:display-filters"
 
@@ -174,13 +173,6 @@ fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Mod
                             .focusRequester(firstSetting)
                             .remembersFocus(memory, MUSIC),
                     ) { Switch(nav.music()) }
-                    SettingRow(
-                        Lucide.Play,
-                        AccountText.SCREENSAVER,
-                        AccountText.SCREENSAVER_HINT,
-                        onClick = nav.nextScreensaver,
-                        modifier = edge.remembersFocus(memory, SCREENSAVER),
-                    ) { ValueChip(AccountText.screensaver(nav.screensaver())) }
                     SettingRow(
                         Lucide.Gamepad2,
                         AccountText.CONTROLLERS,

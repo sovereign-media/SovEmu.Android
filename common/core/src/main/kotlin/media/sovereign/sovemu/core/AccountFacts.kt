@@ -63,8 +63,6 @@ object AccountText {
 
     const val MUSIC = "Music"
     const val MUSIC_HINT = "Plays menu music while you browse."
-    const val SCREENSAVER = "Screensaver"
-    const val SCREENSAVER_HINT = "Dims the screen when nothing is pressed."
     const val CONTROLLERS = "Controllers"
     const val CONTROLLERS_HINT = "Map buttons for each system."
     const val DISPLAY_FILTERS = "Display filters"
@@ -123,12 +121,6 @@ object AccountText {
 
             else -> "less than a minute"
         }
-    }
-
-    /** The screensaver's value: "After 3 minutes", "After 1 minute", or "Off" for 0. */
-    fun screensaver(minutes: Int): String = when (minutes) {
-        0 -> "Off"
-        else -> "After ${count(minutes.toLong(), "minute")}"
     }
 
     private fun count(n: Long, unit: String) = if (n == 1L) "1 $unit" else "$n ${unit}s"

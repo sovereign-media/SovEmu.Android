@@ -55,8 +55,6 @@ class AccountScreenTest {
         system = {},
         music = { music },
         toggleMusic = { music = !music },
-        screensaver = { 5 },
-        nextScreensaver = {},
         signOut = {},
         controllers = {
             controllers++
@@ -184,7 +182,7 @@ class AccountScreenTest {
         press("Right")
         assertFocused("Music")
         press("Down")
-        assertFocused("Screensaver")
+        assertFocused("Controllers")
         press("Left")
         assertFocused("Dock")
     }
@@ -206,9 +204,9 @@ class AccountScreenTest {
         rule.waitForIdle()
         openSettings()
         press("Down", "Down")
-        assertFocused("Screensaver")
+        assertFocused("Controllers")
         press("Left")
-        assertFocused("Screensaver")
+        assertFocused("Controllers")
     }
 
     @Test
@@ -216,7 +214,7 @@ class AccountScreenTest {
         show()
         rule.waitForIdle()
         openSettings()
-        press("Down", "Down", "Down")
+        press("Down", "Down")
         assertFocused("Controllers")
         press("Enter")
         assertEquals(1, controllers)

@@ -38,7 +38,7 @@ private const val START_DELAY_MS = 900L
  * Drawn on a SurfaceView, below the window: the system composites the decoder's frames itself,
  * and whatever is drawn after it ([cover], a gradient, a box art) shows over it. On a TextureView
  * (frames copied through the app's GL, faded with the layer's alpha) Fire TV drew a green
- * overlay over the panel; the screensaver, on a SurfaceView, never showed one.
+ * overlay over the panel.
  */
 @OptIn(UnstableApi::class)
 @Composable

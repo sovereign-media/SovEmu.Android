@@ -70,12 +70,6 @@ class Nav(
     /** Whether the menus' background music is on, and the switch. */
     val music: () -> Boolean,
     val toggleMusic: () -> Unit,
-    /**
-     * Minutes without input before the screensaver (0: never), and the switch through the
-     * choices.
-     */
-    val screensaver: () -> Int,
-    val nextScreensaver: () -> Unit,
     val signOut: () -> Unit,
     /** The Account screen: the profile and the settings, from the avatar's entry. */
     val account: () -> Unit = {},

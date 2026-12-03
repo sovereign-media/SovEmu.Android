@@ -41,7 +41,7 @@ class AppRoutesTest {
         val controller = Controller()
         val shell = Shell(
             settings, api, Store(api, scope), controller,
-            InputPresence(context, controller, tv = false), Idle(), scope,
+            InputPresence(context, controller, tv = false), scope,
             onMusic = {}, keepScreenOn = {}, quit = {},
         )
         val nav = Nav(
@@ -51,8 +51,6 @@ class AppRoutesTest {
 
             music = { false },
             toggleMusic = {},
-            screensaver = { 0 },
-            nextScreensaver = {},
 
             signOut = {},
         )
