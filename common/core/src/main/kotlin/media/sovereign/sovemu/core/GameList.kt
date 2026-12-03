@@ -140,8 +140,9 @@ class GameIndex(val games: List<Game>) {
         val age: Int,
     )
 
-    // In title order, worked out once (collation is the slow part): every other sort is stable,
-    // so its ties stay in title order too.
+    // In title order, worked out once: every other sort is stable, so its ties stay in title
+    // order too. Each title is split into its runs of digits and of letters once, not on each of
+    // the n log n comparisons (the split was most of building a large system's index).
     private val entries = games.map { g ->
         Entry(
             game = g,
@@ -157,7 +158,9 @@ class GameIndex(val games: List<Game>) {
             played = playedAt(g.lastPlayedAt),
             age = g.esrb?.let(ESRB_ORDER::indexOf)?.takeIf { it >= 0 } ?: ESRB_ORDER.size,
         )
-    }.sortedWith { a, b -> titleOrder.compare(a.game.title, b.game.title) }
+    }.map { it to chunks(it.game.title) }
+        .sortedWith { a, b -> natural(a.second, b.second) }
+        .map { it.first }
 
     /**
      * Each [ListFilter]'s values with their counts, most common first: empty until game
@@ -228,15 +231,16 @@ class GameIndex(val games: List<Game>) {
 
     companion object {
         /** Case- and accent-insensitive, digits by value ("Mega Man 2" before "Mega Man 10"). */
-        val titleOrder: Comparator<String> = Comparator { a, b -> natural(a, b) }
+        val titleOrder: Comparator<String> = Comparator { a, b -> natural(chunks(a), chunks(b)) }
 
         private val collator: Collator =
             Collator.getInstance(Locale.ROOT).apply { strength = Collator.PRIMARY }
         private val CHUNK = Regex("\\d+|\\D+")
 
-        private fun natural(a: String, b: String): Int {
-            val x = CHUNK.findAll(a).map { it.value }.toList()
-            val y = CHUNK.findAll(b).map { it.value }.toList()
+        /** [s]'s runs of digits and of everything else, in order: what [natural] compares. */
+        private fun chunks(s: String): List<String> = CHUNK.findAll(s).map { it.value }.toList()
+
+        private fun natural(x: List<String>, y: List<String>): Int {
             for (i in 0 until minOf(x.size, y.size)) {
                 val p = x[i]
                 val q = y[i]
@@ -250,10 +254,16 @@ class GameIndex(val games: List<Game>) {
             return x.size - y.size
         }
 
-        /** `lastPlayedAt` ("2026-11-19 16:05:56", UTC) as epoch seconds, 0 when never. */
-        fun playedAt(s: String?): Long = runCatching {
-            LocalDateTime.parse(s!!.replace(' ', 'T')).toEpochSecond(ZoneOffset.UTC)
-        }.getOrDefault(0L)
+        /**
+         * `lastPlayedAt` ("2026-11-19 16:05:56", UTC) as epoch seconds, 0 when never. Never played
+         * is the common case, and returns at once: it was an exception thrown and caught per game.
+         */
+        fun playedAt(s: String?): Long {
+            if (s.isNullOrEmpty()) return 0L
+            return runCatching {
+                LocalDateTime.parse(s.replace(' ', 'T')).toEpochSecond(ZoneOffset.UTC)
+            }.getOrDefault(0L)
+        }
     }
 }
 

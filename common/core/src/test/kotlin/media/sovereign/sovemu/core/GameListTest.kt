@@ -198,6 +198,27 @@ class GameListTest {
         assertEquals(1762250400L, GameIndex.playedAt("2025-11-04 10:00:00"))
     }
 
+    /** Never played (most of a library), or a date it cannot read: 0, the start of time. */
+    @Test
+    fun aGameNeverPlayedWasPlayedAtZero() {
+        assertEquals(0L, GameIndex.playedAt(null))
+        assertEquals(0L, GameIndex.playedAt(""))
+        assertEquals(0L, GameIndex.playedAt("yesterday"))
+    }
+
+    /** Titles split once for sorting still order as titleOrder does, digits by value. */
+    @Test
+    fun theIndexIsInTitleOrder() {
+        val titles = listOf("Mega Man 10", "mega man 2", "Éclair", "Abc", "Mega Man", "Zed 1")
+        val index = GameIndex(titles.mapIndexed { i, t -> game(i, t) })
+        val shown = index.query("", GameFilters(), GameSort.TITLE).map { it.title }
+        assertEquals(titles.sortedWith(GameIndex.titleOrder), shown)
+        assertEquals(
+            listOf("Abc", "Éclair", "Mega Man", "mega man 2", "Mega Man 10", "Zed 1"),
+            shown,
+        )
+    }
+
     @Test
     fun releaseDatesAndPlayersReadNaturally() {
         assertEquals("March 11, 1995", formatReleaseDate("1995-03-11"))

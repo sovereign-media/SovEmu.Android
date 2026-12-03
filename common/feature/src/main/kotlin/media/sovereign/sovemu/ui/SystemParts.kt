@@ -433,7 +433,9 @@ fun GamePanel(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        for (s in slots.sortedBy { it.slot }) {
+                        // Sorted when the saves arrive, not on every pass of the panel.
+                        val ordered = remember(slots) { slots.sortedBy { it.slot } }
+                        for (s in ordered) {
                             SaveThumb(s) { onPlay(Start.FromSlot(s.slot)) }
                         }
                     }
