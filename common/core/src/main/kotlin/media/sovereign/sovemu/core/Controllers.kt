@@ -585,6 +585,21 @@ fun mixAnalog(a: Protocol.Analog, b: Protocol.Analog): Protocol.Analog {
 fun touchControlsWanted(touchscreen: Boolean, devices: List<InputDeviceInfo>): Boolean =
     touchscreen && devices.isEmpty()
 
+/**
+ * Whether a game has nothing to be played with, and the player says to connect a controller: no
+ * controller or keyboard, and no touch screen for the on-screen controls. A TV remote never counts
+ * ([Controllers.isRemote]): it cannot play a game reliably, and as a player it would hold the
+ * first player's place when a real controller connects.
+ */
+fun controllerNeeded(touchscreen: Boolean, devices: List<InputDeviceInfo>): Boolean =
+    !touchscreen && devices.isEmpty()
+
+/** What the player says while [controllerNeeded]. */
+object ControllerText {
+    const val NEEDED = "Connect a game controller to play"
+    const val NEEDED_HINT = "Pair one in your TV's Bluetooth settings, or plug one in."
+}
+
 /** How a controller is connected, as the controllers screen says: null for one built in. */
 enum class Connection(val label: String) {
     /** A cable, or a USB receiver (which Android cannot tell from one). */

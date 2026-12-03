@@ -103,6 +103,7 @@ import media.sovereign.sovemu.WebRtc
 import media.sovereign.sovemu.attempt
 import media.sovereign.sovemu.core.AUTO_SLOT
 import media.sovereign.sovemu.core.Button
+import media.sovereign.sovemu.core.ControllerText
 import media.sovereign.sovemu.core.DisplayFilter
 import media.sovereign.sovemu.core.ForwardOnly
 import media.sovereign.sovemu.core.FrameLatency
@@ -177,6 +178,11 @@ fun PlayerScreen(
     start: Start,
     controller: Controller,
     touchControls: Boolean,
+    /**
+     * Nothing to play with (no controller, keyboard or touch screen): the player says to connect a
+     * controller until one is ([media.sovereign.sovemu.InputPresence]).
+     */
+    controllerNeeded: Boolean = false,
     /** The stats overlay is on (a setting, kept across games). */
     stats: Boolean,
     onStatsChange: (Boolean) -> Unit,
@@ -491,6 +497,15 @@ fun PlayerScreen(
             !connectionFailed
         ) {
             TouchController(controller, Modifier.fillMaxSize().safeDrawingPadding())
+        }
+        // A TV with only its remote: the game cannot be played until a controller connects (the
+        // remote never plays). Shown from the start, so there is time to fetch one while it loads.
+        if (controllerNeeded && !menuOpen && !controllersOpen && error == null &&
+            !connectionFailed
+        ) {
+            ConnectAController(
+                Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 48.dp),
+            )
         }
         // Read inside the overlay, so its refresh each second recomposes only the overlay.
         StatsOverlay(
@@ -1494,5 +1509,29 @@ private fun Pad(
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
         )
+    }
+}
+
+/** The player's line while nothing can play the game: connect a controller, and Back for the menu. */
+@Composable
+private fun ConnectAController(modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.Black.copy(alpha = 0.85f))
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        LucideIcon(Lucide.Gamepad2, size = 32.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                ControllerText.NEEDED,
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(ControllerText.NEEDED_HINT, color = Sov.Slate300, fontSize = 14.sp)
+        }
     }
 }
