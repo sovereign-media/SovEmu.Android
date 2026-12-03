@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +47,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -145,6 +148,8 @@ private fun HomeContent(
     val byId = remember(all) { all.associateBy { it.id } }
     val memory = rememberFocusMemory()
     val scroll = rememberScrollState()
+    // Back from a game, the game just played is first in Continue playing: the row starts there.
+    val recentRow = rememberRecentRowState(feed.recent.firstOrNull()?.id)
     // The featured game showing, and the band's height: its copy and its artwork, drawn apart,
     // both follow them (the height is read only when the artwork is laid out).
     var heroIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -222,7 +227,7 @@ private fun HomeContent(
                 verticalArrangement = Arrangement.spacedBy(40.dp),
             ) {
                 if (feed.recent.isNotEmpty()) {
-                    HomeRow("Continue playing", Lucide.History) {
+                    HomeRow("Continue playing", Lucide.History, state = recentRow) {
                         itemsIndexed(feed.recent, key = { _, g -> g.id }) { _, g ->
                             GameCard(
                                 g,
@@ -633,12 +638,14 @@ internal fun HomeRow(
     title: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     Column(modifier) {
         SectionTitle(title, icon, Modifier.padding(horizontal = 32.dp).padding(bottom = 4.dp))
         LazyRow(
             Modifier.fillMaxWidth().focusRestorer(),
+            state = state,
             contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             content = content,
@@ -684,14 +691,17 @@ internal fun GameCard(
             } else {
                 // Art that fills the card hides the tile; art fitted inside it leaves it showing.
                 val crop = wide || art?.aspect != null
-                var covered by remember(game.id) { mutableStateOf(false) }
+                // Read only while drawing: a cover that loads redraws the card and recomposes
+                // nothing (a card scrolled into view was composed twice, tile and all).
+                val covered = remember(game.id) { mutableStateOf(false) }
+                var failed by remember(game.id) { mutableStateOf(false) }
                 Box(
-                    Modifier.fillMaxSize().then(
-                        if (covered) Modifier else Modifier.background(brush),
-                    ),
+                    Modifier.fillMaxSize().drawBehind { if (!covered.value) drawRect(brush) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (!covered) {
+                    // The system's short name stands in for art there is not, never while a
+                    // cover loads (it is gone a frame later, and costs a layout).
+                    if (art == null || failed || !crop) {
                         Text(
                             short,
                             color = Color.White.copy(alpha = 0.8f),
@@ -703,7 +713,8 @@ internal fun GameCard(
                         art?.path,
                         Modifier.fillMaxSize(),
                         scale = if (crop) ContentScale.Crop else ContentScale.Fit,
-                        onLoaded = { if (crop) covered = it },
+                        onLoaded = { if (crop) covered.value = it },
+                        onFailed = { failed = true },
                     )
                 }
             }
@@ -747,7 +758,7 @@ private fun SystemCard(s: SystemSummary, memory: FocusMemory, onOpen: () -> Unit
         FocusCard(
             onOpen,
             Modifier.fillMaxWidth().height(128.dp).remembersFocus(memory, "system:${s.id}"),
-            shape = RoundedCornerShape(16.dp),
+            corner = 16.dp,
         ) {
             Box(
                 Modifier.fillMaxSize().background(

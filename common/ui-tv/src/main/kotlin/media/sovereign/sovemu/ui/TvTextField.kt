@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -188,16 +187,9 @@ fun TvTextField(
         val focused by source.collectIsFocusedAsState()
         Box(
             modifier.fillMaxWidth().padding(horizontal = 4.dp).focusRequester(box)
+                .focusHalo({ focused && !typing }, 8.dp)
                 .clip(shape).background(Sov.Surface)
-                .border(
-                    if (focused || typing) 2.dp else 1.dp,
-                    when {
-                        typing -> Sov.Accent
-                        focused -> Color.White.copy(alpha = 0.7f)
-                        else -> Sov.Edge
-                    },
-                    shape,
-                )
+                .border(if (typing) 2.dp else 1.dp, if (typing) Sov.Accent else Sov.Edge, shape)
                 .clickable(interactionSource = source, indication = null) { onTyping(true) }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {

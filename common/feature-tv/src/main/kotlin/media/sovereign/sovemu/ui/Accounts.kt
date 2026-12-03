@@ -174,7 +174,7 @@ private fun AccountTile(
     FocusCard(
         onClick,
         modifier.size(width = size + 24.dp, height = size + 88.dp),
-        shape = RoundedCornerShape(16.dp),
+        corner = 16.dp,
     ) {
         Column(
             Modifier.fillMaxWidth().padding(vertical = 12.dp),

@@ -269,17 +269,10 @@ private fun IdentityButton(
         modifier
             .width(240.dp)
             .height(40.dp)
+            .focusHalo({ focused }, 20.dp)
             .clip(CircleShape)
             .background(if (focused) Color.White.copy(alpha = 0.1f) else Color.Transparent)
-            .border(
-                if (focused) 2.dp else 1.dp,
-                when {
-                    focused -> Color.White.copy(alpha = 0.6f)
-                    danger -> Sov.Red700
-                    else -> Color.White.copy(alpha = 0.15f)
-                },
-                CircleShape,
-            )
+            .border(1.dp, if (danger) Sov.Red700 else Color.White.copy(alpha = 0.15f), CircleShape)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -405,9 +398,9 @@ private fun SettingRow(
         modifier
             .fillMaxWidth()
             .height(64.dp)
+            .focusHalo({ focused }, 20.dp)
             .clip(shape)
             .background(if (focused) Color.White.copy(alpha = 0.1f) else Color.Transparent)
-            .borderIf(focused, 2.dp, Color.White.copy(alpha = 0.6f), shape)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

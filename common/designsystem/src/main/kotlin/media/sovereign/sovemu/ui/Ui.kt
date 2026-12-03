@@ -1,6 +1,6 @@
 package media.sovereign.sovemu.ui
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,9 +24,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.collectLatest
 import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.parseColor
 
@@ -160,50 +163,52 @@ fun LucideIcon(
 ) = Icon(icon, contentDescription = null, modifier = modifier.size(size), tint = tint)
 
 /**
- * The web's focus treatment for cards: scaled up 5% with a white ring. The scale is read in the
- * draw layer ([scale] is a lambda), so its animation redraws the card without recomposing it.
- */
-fun Modifier.focusRing(
-    focused: Boolean,
-    scale: () -> Float,
-    shape: Shape,
-    ring: Dp = 4.dp,
-): Modifier = graphicsLayer {
-    val s = scale()
-    scaleX = s
-    scaleY = s
-}.then(if (focused) Modifier.border(ring, Color.White.copy(alpha = 0.8f), shape) else Modifier)
-
-/**
  * A border only when [show]: `border(0.dp)` is not "no border" (it draws a hairline), and a
  * transparent one still costs a draw.
  */
 fun Modifier.borderIf(show: Boolean, width: Dp, color: Color, shape: Shape): Modifier =
     if (show) border(width, color, shape) else this
 
-/** A clickable, focusable card surface; [content] gets whether it has the focus. */
+/**
+ * A clickable, focusable card surface, rounded by [corner]. Focused, it scales up 5% inside the
+ * [focusHalo]. Neither is read in composition: a D-pad press redraws the card losing the focus and
+ * the one taking it, and recomposes neither (their artwork and text are left alone).
+ */
 @Composable
 fun FocusCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(12.dp),
-    content: @Composable BoxScope.(focused: Boolean) -> Unit,
+    corner: Dp = 12.dp,
+    content: @Composable BoxScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
-    val scale = animateFloatAsState(if (focused) 1.05f else 1f, tween(150), label = "focus")
+    val focused = source.collectIsFocusedAsState()
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(scale) {
+        snapshotFlow { focused.value }.collectLatest {
+            scale.animateTo(if (it) 1.05f else 1f, tween(150))
+        }
+    }
+    val shape = remember(corner) { RoundedCornerShape(corner) }
     // The focusable node keeps its real size; only what it draws is scaled. (Scaled, its bounds
     // would grow as it takes the focus, and the list would scroll to fit them and back: a bounce.)
     Box(modifier.clickable(interactionSource = source, indication = null, onClick = onClick)) {
         Box(
-            Modifier.matchParentSize().focusRing(focused, { scale.value }, shape).clip(shape),
-        ) { content(focused) }
+            Modifier.matchParentSize()
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                }
+                .focusHalo({ focused.value }, corner)
+                .clip(shape),
+            content = content,
+        )
     }
 }
 
 enum class Variant { Primary, Outline, Ghost, Light, Glass }
 
-/** SovEmu.Web's Button: a rounded pill per role, lg size. Focus shows a white ring. */
+/** SovEmu.Web's Button: a rounded pill per role, lg size. Focus shows the [focusHalo]. */
 @Composable
 fun SovButton(
     label: String,
@@ -231,13 +236,13 @@ fun SovButton(
 
         Variant.Glass -> Color.White.copy(alpha = if (focused) 0.25f else 0.15f) to Color.White
     }
-    // The focus ring sits outside the button (Tailwind's ring), so it shows on a white one too;
-    // the space for it is always there, so focusing never moves anything.
+    // The halo is drawn outside the button, so it shows on a white or an accent one too. The 3dp
+    // around the button (where the old ring was) is kept: screens are laid out with it.
     Row(
         modifier
-            .borderIf(focused, 3.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(9.dp))
             .padding(3.dp)
             .height(if (large) 44.dp else 36.dp)
+            .focusHalo({ focused }, 6.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
             .borderIf(variant == Variant.Outline, 1.dp, Sov.Edge, shape)
             .clip(shape)
@@ -310,8 +315,8 @@ fun Chip(
     Row(
         modifier
             .height(32.dp)
+            .focusHalo({ focused }, 16.dp)
             .clip(CircleShape)
-            .borderIf(focused, 2.dp, Color.White.copy(alpha = 0.6f), CircleShape)
             .background(bg)
             .clickable(
                 interactionSource = source,
@@ -348,6 +353,7 @@ fun Toggle(
     Row(
         modifier
             .height(32.dp)
+            .focusHalo({ focused }, 16.dp)
             .clip(CircleShape)
             .background(
                 when {
@@ -356,12 +362,7 @@ fun Toggle(
                     else -> Color.Transparent
                 },
             )
-            .borderIf(
-                focused || !on,
-                if (focused) 2.dp else 1.dp,
-                if (focused) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.15f),
-                CircleShape,
-            )
+            .borderIf(!on, 1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

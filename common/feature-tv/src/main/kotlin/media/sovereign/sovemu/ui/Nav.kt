@@ -225,6 +225,7 @@ private fun DockEntry(
     Row(
         modifier
             .animatedWidth(width, 44.dp)
+            .focusHalo({ focused }, 22.dp)
             .clip(CircleShape)
             .background(
                 when {
@@ -233,7 +234,6 @@ private fun DockEntry(
                     else -> Color.Transparent
                 },
             )
-            .borderIf(focused, 2.dp, Color.White.copy(alpha = 0.6f), CircleShape)
             // Closed, the dock shows only icons: the label still names the entry.
             .semantics { if (!open) contentDescription = label }
             .clickable(interactionSource = source, indication = null, onClick = onClick),
