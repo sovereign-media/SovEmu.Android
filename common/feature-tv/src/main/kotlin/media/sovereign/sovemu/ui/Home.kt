@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,9 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -129,7 +130,12 @@ private fun HomeContent(
     val systems = remember(all) { all.filter { it.gameCount > 0 } }
     val byId = remember(all) { all.associateBy { it.id } }
     val memory = rememberFocusMemory()
-    val scroll = rememberScrollState()
+    val list = rememberLazyListState()
+    // How far the page has scrolled past its top, in pixels, while the hero is on it; past the
+    // hero, far enough that its backdrop is out of sight. Read where it draws, never in a body.
+    val scrolled = {
+        if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset else OFF_PAGE
+    }
     // Back from a game, the game just played is first in Continue playing: the row starts there.
     val recentRow = rememberRecentRowState(feed.recent.firstOrNull()?.id)
     // The featured game showing: the band's copy and its artwork, drawn apart, both follow it.
@@ -180,35 +186,44 @@ private fun HomeContent(
             heroFades,
             byId,
             Modifier.offset {
-                IntOffset(0, -scroll.value)
+                IntOffset(0, -scrolled())
             },
         )
-        Column(
-            Modifier.fillMaxSize()
-                .padding(start = LocalNavInset.current)
-                .verticalScroll(scroll)
-                .padding(bottom = 112.dp),
+        LazyColumn(
+            Modifier.fillMaxSize().padding(start = LocalNavInset.current),
+            state = list,
+            contentPadding = PaddingValues(bottom = 112.dp),
         ) {
-            val paused = details != null
-            Hero(feed.featured, heroIndex, { i, byPlayer ->
-                heroFades = !byPlayer
-                heroIndex = i
-            }, { scroll.value }, byId, memory, systems.isEmpty(), paused, onFocus = {
-                scope.launch {
-                    // A frame first: the TV's own scroll, which puts a focused item 30% down the
-                    // screen, runs as the focus lands, and this has to come after it.
-                    withFrameNanos { }
-                    scroll.animateScrollTo(0)
+            item(key = "hero", contentType = "hero") {
+                val paused = details != null
+                Hero(feed.featured, heroIndex, { i, byPlayer ->
+                    heroFades = !byPlayer
+                    heroIndex = i
+                }, scrolled, byId, memory, systems.isEmpty(), paused, onFocus = {
+                    scope.launch {
+                        // A frame first: the TV's own scroll, which puts a focused item 30% down
+                        // the screen, runs as the focus lands, and this has to come after it.
+                        withFrameNanos { }
+                        list.animateScrollToItem(0)
+                    }
+                }, onDetails = { g, from ->
+                    // The game's panel, here over Home: details never take the player away.
+                    openDetails(g, from)
+                })
+            }
+            // Only the rows on screen are composed and load their art (a Column composed all of
+            // them, and again on every Back to Home). The first sits 8dp under the hero, the rest
+            // 40dp apart.
+            var top = 8.dp
+            fun row(key: String, content: @Composable () -> Unit) {
+                val gap = top
+                item(key = key, contentType = "row") {
+                    Box(Modifier.padding(top = gap)) { content() }
                 }
-            }, onDetails = { g, from ->
-                // The game's panel, here over Home: details never take the player away.
-                openDetails(g, from)
-            })
-            Column(
-                Modifier.padding(top = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(40.dp),
-            ) {
-                if (feed.recent.isNotEmpty()) {
+                top = 40.dp
+            }
+            if (feed.recent.isNotEmpty()) {
+                row("recent") {
                     HomeRow("Continue playing", Lucide.History, state = recentRow) {
                         itemsIndexed(feed.recent, key = { _, g -> g.id }) { _, g ->
                             GameCard(
@@ -223,7 +238,9 @@ private fun HomeContent(
                         }
                     }
                 }
-                if (feed.favourites.isNotEmpty()) {
+            }
+            if (feed.favourites.isNotEmpty()) {
+                row("favourites") {
                     HomeRow("Favourites", Lucide.Heart) {
                         itemsIndexed(feed.favourites, key = { _, g -> g.id }) { _, g ->
                             GameCard(
@@ -238,14 +255,18 @@ private fun HomeContent(
                         }
                     }
                 }
-                if (systems.isNotEmpty()) {
+            }
+            if (systems.isNotEmpty()) {
+                row("systems") {
                     HomeRow("Systems", Lucide.Gamepad2) {
                         itemsIndexed(systems, key = { _, s ->
                             s.id
                         }) { _, s -> SystemCard(s, memory) { onSystem(s, null) } }
                     }
                 }
-                if (feed.added.isNotEmpty()) {
+            }
+            if (feed.added.isNotEmpty()) {
+                row("added") {
                     HomeRow("Recently added", Lucide.Sparkles) {
                         itemsIndexed(feed.added, key = { _, g -> g.id }) { _, g ->
                             GameCard(
@@ -260,7 +281,9 @@ private fun HomeContent(
                         }
                     }
                 }
-                if (feed.topRated.isNotEmpty()) {
+            }
+            if (feed.topRated.isNotEmpty()) {
+                row("rated") {
                     HomeRow("Top rated", Lucide.Star) {
                         itemsIndexed(feed.topRated, key = { _, g -> g.id }) { _, g ->
                             GameCard(
@@ -275,20 +298,20 @@ private fun HomeContent(
                         }
                     }
                 }
-                for (c in feed.collections) {
-                    if (c.games.isEmpty()) continue
-                    key(c.id) {
-                        HomeRow(c.name, Lucide.FolderHeart) {
-                            itemsIndexed(c.games, key = { _, g -> g.id }) { _, g ->
-                                GameCard(
-                                    g,
-                                    byId[g.system],
-                                    wide = false,
-                                    memory = memory,
-                                    key = "collection:${c.id}:${g.id}",
-                                ) {
-                                    openDetails(g, "collection:${c.id}:${g.id}")
-                                }
+            }
+            for (c in feed.collections) {
+                if (c.games.isEmpty()) continue
+                row("collection:${c.id}") {
+                    HomeRow(c.name, Lucide.FolderHeart) {
+                        itemsIndexed(c.games, key = { _, g -> g.id }) { _, g ->
+                            GameCard(
+                                g,
+                                byId[g.system],
+                                wide = false,
+                                memory = memory,
+                                key = "collection:${c.id}:${g.id}",
+                            ) {
+                                openDetails(g, "collection:${c.id}:${g.id}")
                             }
                         }
                     }
@@ -306,6 +329,9 @@ private fun HomeContent(
         )
     }
 }
+
+/** The hero's scroll once it has gone off the page: more than any screen is tall. */
+private const val OFF_PAGE = 10_000
 
 /** The hero band's height: the first row sits on screen under it (Sovereign's 630 of 1080). */
 private val HERO_HEIGHT = 420.dp
