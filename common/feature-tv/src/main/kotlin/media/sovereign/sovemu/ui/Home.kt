@@ -2,23 +2,17 @@ package media.sovereign.sovemu.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,17 +21,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,26 +39,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -77,23 +62,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import media.sovereign.sovemu.Load
-import media.sovereign.sovemu.core.CardArtKind
 import media.sovereign.sovemu.core.Game
-import media.sovereign.sovemu.core.GameIndex
 import media.sovereign.sovemu.core.GamePatch
 import media.sovereign.sovemu.core.HomeFeed
 import media.sovereign.sovemu.core.SystemSummary
-import media.sovereign.sovemu.core.assetCacheKey
-import media.sovereign.sovemu.core.badge
 import media.sovereign.sovemu.core.byline
-import media.sovereign.sovemu.core.cardArt
-import media.sovereign.sovemu.core.cardAspect
-import media.sovereign.sovemu.core.formatAgo
 import media.sovereign.sovemu.core.game
 
 private const val ADVANCE_MS = 9000L
@@ -158,6 +134,9 @@ private fun HomeContent(
     val recentRow = rememberRecentRowState(feed.recent.firstOrNull()?.id)
     // The featured game showing: the band's copy and its artwork, drawn apart, both follow it.
     var heroIndex by rememberSaveable { mutableIntStateOf(0) }
+    // The ticker changes game at once; only the band moving on by itself cross-fades (a fade per
+    // D-pad press stacked three or more full-band layers when pressed quickly).
+    var heroFades by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     // The game whose details panel is open over Home, and the card the focus goes back to when
     // it closes.
@@ -198,6 +177,7 @@ private fun HomeContent(
         HeroBackdrop(
             feed.featured,
             heroIndex,
+            heroFades,
             byId,
             Modifier.offset {
                 IntOffset(0, -scroll.value)
@@ -210,8 +190,9 @@ private fun HomeContent(
                 .padding(bottom = 112.dp),
         ) {
             val paused = details != null
-            Hero(feed.featured, heroIndex, {
-                heroIndex = it
+            Hero(feed.featured, heroIndex, { i, byPlayer ->
+                heroFades = !byPlayer
+                heroIndex = i
             }, { scroll.value }, byId, memory, systems.isEmpty(), paused, onFocus = {
                 scope.launch {
                     // A frame first: the TV's own scroll, which puts a focused item 30% down the
@@ -341,7 +322,8 @@ private val HERO_HEIGHT = 420.dp
 private fun Hero(
     games: List<Game>,
     index: Int,
-    onIndex: (Int) -> Unit,
+    /** The game to show, and whether the player chose it (the ticker) or the band moved on. */
+    onIndex: (index: Int, byPlayer: Boolean) -> Unit,
     /** The page's scroll, in pixels: the copy fades as it goes up under the wordmark. */
     scrolled: () -> Int,
     systems: Map<String, SystemSummary>,
@@ -355,11 +337,15 @@ private fun Hero(
 ) {
     val n = games.size
     var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(index, n, paused, focused) {
+    // Scrolled mostly out of sight, the band stops moving on: a change nobody sees still redrew
+    // it under the rows every few seconds, and the rows stuttered while being scrolled.
+    val bandPx = with(LocalDensity.current) { HERO_HEIGHT.toPx() }
+    val hidden by remember { derivedStateOf { scrolled() > bandPx / 2 } }
+    LaunchedEffect(index, n, paused, focused, hidden) {
         // Held while the band has the focus, so what OK opens is what the player is looking at.
-        if (paused || focused || index >= n - 1) return@LaunchedEffect
+        if (paused || focused || hidden || index >= n - 1) return@LaunchedEffect
         delay(ADVANCE_MS)
-        onIndex(index + 1)
+        onIndex(index + 1, false)
     }
     val box = Modifier.fillMaxWidth().height(HERO_HEIGHT)
     if (n == 0) {
@@ -477,7 +463,7 @@ private fun Hero(
                                 .focusProperties { if (i == 0 && dock != null) left = dock }
                                 .remembersFocus(memory, "hero:$i", initial = i == current),
                             onFocused = {
-                                onIndex(i)
+                                onIndex(i, true)
                                 // The hero is the top of the page: focusing it shows all of it.
                                 onFocus()
                             },
@@ -499,6 +485,8 @@ private fun Hero(
 private fun HeroBackdrop(
     games: List<Game>,
     index: Int,
+    /** Cross-fade to the game at [index]; false changes it at once. */
+    fades: Boolean,
     systems: Map<String, SystemSummary>,
     modifier: Modifier = Modifier,
 ) {
@@ -506,20 +494,27 @@ private fun HeroBackdrop(
     val game = games[index.coerceIn(0, games.size - 1)]
     Box(modifier.fillMaxWidth().height(HERO_HEIGHT).fadeOut(from = 0.6f)) {
         // Changing game cross-fades; only the outgoing and incoming slides are ever composed.
-        Crossfade(game, animationSpec = tween(700), label = "hero") { g ->
+        Crossfade(
+            game,
+            animationSpec = if (fades) tween(700) else snap(),
+            label = "hero",
+        ) { g ->
             Slide(g, systems[g.system])
         }
-        Box(Modifier.fillMaxSize().drawBehind { drawRect(HeroDim) }.background(HeroScrim))
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(HeroShade) })
     }
 }
 
-/** The backdrop's dim: the page's colour over the whole picture. */
-private val HeroDim = Sov.Surface.copy(alpha = 0.45f)
-
-/** Under the copy: dark at the left edge, gone by the middle. */
-private val HeroScrim = Brush.horizontalGradient(
-    0f to Color.Black.copy(alpha = 0.8f),
-    0.55f to Color.Transparent,
+/**
+ * The backdrop's shade, in one pass over the band: the page's colour at 45% over the whole picture
+ * (so the copy reads) with black under the copy, 80% at the left edge and gone by the middle. The
+ * stops are the two layers it replaces, composited: two band-sized passes on every frame, before.
+ */
+private val HeroShade = Brush.horizontalGradient(
+    0f to Color(0xE3010102),
+    0.275f to Color(0xAB040507),
+    0.55f to Sov.Surface.copy(alpha = 0.45f),
+    1f to Sov.Surface.copy(alpha = 0.45f),
 )
 
 /**
@@ -556,239 +551,5 @@ private fun TickerCell(
                 )
             },
         )
-    }
-}
-
-/** One featured game's backdrop: its screenshot, else its box art blurred behind a sharp copy. */
-@Composable
-private fun Slide(game: Game, system: SystemSummary?) {
-    val c = system?.colour() ?: Sov.Accent
-    val brush = remember(c) { tile(c, 0.25f) }
-    Box(Modifier.fillMaxSize().background(brush)) {
-        if (game.image != null) {
-            Art(game.image, Modifier.fillMaxSize())
-        } else if (game.thumb != null) {
-            // A blur for the price of a 32-pixel decode: drawn up to size, the bitmap's own
-            // filtering smears it (RenderEffect blurs cost a full-screen pass on every frame).
-            Art(
-                game.thumb,
-                Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = 1.1f
-                    scaleY = 1.1f
-                },
-                alpha = 0.5f,
-                sizePx = 32,
-            )
-            Box(
-                Modifier.fillMaxSize().padding(end = 64.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Art(
-                    game.cover ?: game.thumb,
-                    Modifier.fillMaxHeight(0.7f).aspectRatio(3 / 4f).clip(RoundedCornerShape(8.dp)),
-                    scale = ContentScale.Fit,
-                )
-            }
-        }
-    }
-}
-
-/**
- * A titled, horizontally scrolling row; focus comes back to the card it left from. Home's rows,
- * and Search's (a row per system).
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun HomeRow(
-    title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    modifier: Modifier = Modifier,
-    state: LazyListState = rememberLazyListState(),
-    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
-) {
-    Column(modifier) {
-        SectionTitle(title, icon, Modifier.padding(horizontal = 32.dp).padding(bottom = 4.dp))
-        LazyRow(
-            Modifier.fillMaxWidth().focusRestorer(),
-            state = state,
-            contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            content = content,
-        )
-    }
-}
-
-/** A game: box art (portrait), or where the player left off (landscape, [wide]). */
-@Composable
-internal fun GameCard(
-    game: Game,
-    system: SystemSummary?,
-    wide: Boolean,
-    memory: FocusMemory,
-    key: String,
-    onOpen: () -> Unit,
-) {
-    val c = system?.colour() ?: Sov.Accent
-    val brush = remember(c) { tile(c) }
-    val short = system?.short ?: game.system.uppercase()
-    // Only the Continue row (wide) shows where the player left off. A card is as tall as its
-    // row's others and as wide as its art's shape makes it, so the art fills it; art whose shape
-    // is not known yet sits whole in the usual card.
-    val art = cardArt(game, wide)
-    val aspect = cardAspect(art?.aspect, wide)
-    val height = if (wide) GameCardDefaults.WideHeight else GameCardDefaults.PortraitHeight
-    Column(
-        Modifier.width(height * aspect),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FocusCard(
-            onOpen,
-            Modifier.fillMaxWidth().height(height).remembersFocus(memory, key),
-        ) {
-            if (art != null && art.kind == CardArtKind.Screenshot) {
-                // Where the player left off: the whole frame, at the shape the player shows it.
-                Screenshot(
-                    art.path,
-                    game.autoSave?.screenshotAspect,
-                    Modifier.fillMaxSize(),
-                    box = aspect,
-                )
-            } else {
-                // Art that fills the card hides the tile; art fitted inside it leaves it showing.
-                val crop = wide || art?.aspect != null
-                // Read only while drawing: a cover that loads redraws the card and recomposes
-                // nothing (a card scrolled into view was composed twice, tile and all).
-                val covered = remember(game.id) { mutableStateOf(false) }
-                var failed by remember(game.id) { mutableStateOf(false) }
-                Box(
-                    Modifier.fillMaxSize().drawBehind { if (!covered.value) drawRect(brush) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // The system's short name stands in for art there is not, never while a
-                    // cover loads (it is gone a frame later, and costs a layout).
-                    if (art == null || failed || !crop) {
-                        Text(
-                            short,
-                            color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Black,
-                        )
-                    }
-                    Art(
-                        art?.path,
-                        Modifier.fillMaxSize(),
-                        scale = if (crop) ContentScale.Crop else ContentScale.Fit,
-                        onLoaded = { if (crop) covered.value = it },
-                        onFailed = { failed = true },
-                    )
-                }
-            }
-        }
-        Column(Modifier.padding(horizontal = 2.dp)) {
-            Text(
-                game.title,
-                color = Sov.Slate100,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val ago = remember(game.lastPlayedAt, wide) {
-                if (wide) {
-                    game.lastPlayedAt?.let {
-                        " · " +
-                            formatAgo(GameIndex.playedAt(it), System.currentTimeMillis() / 1000)
-                    }
-                        ?: ""
-                } else {
-                    ""
-                }
-            }
-            Text(
-                // The system by its name; the short name is only the art tile's stand-in.
-                withRelease(game.release, (system?.name ?: short) + ago, first = false),
-                color = Sov.Slate400,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SystemCard(s: SystemSummary, memory: FocusMemory, onOpen: () -> Unit) {
-    val brush = remember(s.color) { tile(s.colour(), 0.35f) }
-    Column(Modifier.width(224.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FocusCard(
-            onOpen,
-            Modifier.fillMaxWidth().height(128.dp).remembersFocus(memory, "system:${s.id}"),
-            corner = 16.dp,
-        ) {
-            Box(
-                Modifier.fillMaxSize().background(
-                    brush,
-                ).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                val photo = s.photoUrl
-                if (photo == null) {
-                    Text(
-                        s.short,
-                        color = Color.White,
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Black,
-                    )
-                } else {
-                    // The server's photo of the hardware on the right, the short name on the left,
-                    // as on the web.
-                    Text(
-                        s.short,
-                        color = Color.White,
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Black,
-                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
-                    )
-                    Art(
-                        photo,
-                        Modifier.align(
-                            Alignment.BottomEnd,
-                        ).padding(8.dp).fillMaxWidth(0.58f).fillMaxHeight(0.76f),
-                        scale = ContentScale.Fit,
-                    )
-                }
-                s.badge()?.let {
-                    Text(
-                        it,
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.align(
-                            Alignment.BottomEnd,
-                        ).padding(12.dp, 8.dp).clip(RoundedCornerShape(4.dp))
-                            .background(
-                                Color.Black.copy(alpha = 0.6f),
-                            ).padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-            }
-        }
-        Column(Modifier.padding(horizontal = 2.dp)) {
-            Text(
-                s.name,
-                color = Sov.Slate100,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                "${s.manufacturer} · ${s.year} · " +
-                    "${s.gameCount} game${if (s.gameCount == 1) "" else "s"}",
-                color = Sov.Slate400,
-                fontSize = 12.sp,
-                maxLines = 1,
-            )
-        }
     }
 }

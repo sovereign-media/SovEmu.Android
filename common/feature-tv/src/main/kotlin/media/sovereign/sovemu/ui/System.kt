@@ -4,50 +4,30 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -55,9 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,43 +45,23 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import media.sovereign.sovemu.Load
-import media.sovereign.sovemu.SovEmuApi
-import media.sovereign.sovemu.attempt
-import media.sovereign.sovemu.core.AUTO_SLOT
-import media.sovereign.sovemu.core.CollectionsModel
-import media.sovereign.sovemu.core.DEFAULT_BOX_ASPECT
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.GameFilters
 import media.sovereign.sovemu.core.GameIndex
 import media.sovereign.sovemu.core.GamePatch
 import media.sovereign.sovemu.core.GameSort
-import media.sovereign.sovemu.core.ListFilter
-import media.sovereign.sovemu.core.PlayedFilter
-import media.sovereign.sovemu.core.SaveSlot
 import media.sovereign.sovemu.core.SystemSummary
-import media.sovereign.sovemu.core.artFills
-import media.sovereign.sovemu.core.esrbInfo
-import media.sovereign.sovemu.core.formatAgo
-import media.sovereign.sovemu.core.formatSize
-import media.sovereign.sovemu.core.graphql.type.EsrbRating
-import media.sovereign.sovemu.core.graphql.type.PartKind
 import media.sovereign.sovemu.core.jumpStops
 import media.sovereign.sovemu.core.jumpTo
 import media.sovereign.sovemu.core.letterOf
-import media.sovereign.sovemu.core.maxPlayers
-import media.sovereign.sovemu.core.nextPatch
-import media.sovereign.sovemu.core.starsText
-import media.sovereign.sovemu.core.year
 
 /**
  * One system's games, as the web client's system page: a header with a capsule of chips (Sort,
@@ -182,14 +139,8 @@ private fun Games(
     var query by rememberSaveable { mutableStateOf("") }
     var filters by rememberSaveable(stateSaver = FiltersSaver) { mutableStateOf(GameFilters()) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
-    var collectionsOpen by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    // Counts the collections drawer's closings: each sends the focus back to the panel's button.
-    var backToCollections by remember { mutableIntStateOf(0) }
     var openId by rememberSaveable { mutableStateOf(openFirst) }
     var jump by remember { mutableStateOf<Int?>(null) }
-    val slots by panel.saves.collectAsStateWithLifecycle()
-    val patches by panel.patches.collectAsStateWithLifecycle()
     val memory = rememberFocusMemory()
     val grid = rememberLazyGridState()
     val brandLine = LocalBrandLine.current
@@ -203,8 +154,6 @@ private fun Games(
     val open = remember(openId, index) {
         openId?.let { id -> index.games.firstOrNull { it.id == id } }
     }
-    // The auto save comes with the game, so Continue never waits on the saves request.
-    val auto = open?.autoSave != null || slots.any { it.slot == AUTO_SLOT }
 
     // Opened on a game (from Home's Recently added): scroll to it and focus it.
     LaunchedEffect(Unit) {
@@ -216,12 +165,6 @@ private fun Games(
             }
         }
     }
-    // The panel's patches and saves, which the ViewModel asks for after a pause. A patched game's
-    // saves are its own: they change with the patch.
-    LaunchedEffect(openId) { notice = null }
-    LaunchedEffect(openId, open?.patch) { panel.show(openId, open?.patch) }
-
-    fun play(g: Game, start: Start) = onPlay(g, start)
 
     /**
      * An overlay closed: the focus goes back to the card it came from (it went with the
@@ -341,50 +284,8 @@ private fun Games(
             }
         }
 
-        GamePanel(
-            open, system, slots, auto, onClose = ::closePanel,
-            onPlay = { start -> open?.let { play(it, start) } },
-            onFavourite = {
-                open?.let { g ->
-                    scope.launch {
-                        notice = onFavourite(g, !g.favourite)?.let {
-                            "Could not change favourites: $it"
-                        }
-                    }
-                }
-            },
-            onCollections = { collectionsOpen = true },
-            patches = patches,
-            onPatch = { patch ->
-                open?.let { g ->
-                    scope.launch {
-                        notice = onPatch(g, patch)?.let { "Could not change the patch: $it" }
-                    }
-                }
-            },
-            notice = notice,
-            backToCollections = backToCollections,
-            trapFocus = !collectionsOpen,
-        )
-
-        if (collectionsOpen && open != null) {
-            // The drawer draws; its state and the calls behind it are the screen's.
-            val collections = remember(open.id) { panel.collections(open.id) }
-            LaunchedEffect(collections) { collections.load() }
-            val choices by collections.choices.collectAsStateWithLifecycle()
-            val collectionError by collections.error.collectAsStateWithLifecycle()
-            CollectionsDrawer(
-                open,
-                choices,
-                collectionError,
-                collections::toggle,
-                collections::create,
-                onClose = {
-                    collectionsOpen = false
-                    backToCollections++
-                },
-            )
-        }
+        // The panel, its saves and patches, and the collections drawer it opens: Home's too.
+        GamePanelHost(open, system, panel, ::closePanel, onPlay, onFavourite, onPatch)
         if (filtersOpen) {
             FilterDrawer(
                 index,

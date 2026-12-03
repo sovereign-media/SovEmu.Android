@@ -17,9 +17,9 @@ import media.sovereign.sovemu.core.GamePatch
 import media.sovereign.sovemu.core.SystemSummary
 
 /**
- * A game's side panel away from its system's page (Home's hero *Details*): the panel with its
- * saves and patches from [panel], the collections drawer it opens, and a line when a change
- * fails. [game] null closes it; [system] is the game's.
+ * A game's side panel, wherever it opens (Home, a system's page): the panel with its saves and
+ * patches from [panel], the collections drawer it opens, and a line when a change fails. [game]
+ * null closes it; [system] is the game's.
  */
 @Composable
 fun GamePanelHost(

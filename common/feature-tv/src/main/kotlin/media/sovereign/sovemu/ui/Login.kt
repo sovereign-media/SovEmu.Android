@@ -35,7 +35,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -46,18 +45,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import media.sovereign.sovemu.BrowserSignIn
-import media.sovereign.sovemu.core.BrowserSignInText
-import media.sovereign.sovemu.core.DeviceCode
 import media.sovereign.sovemu.core.LaunchText
 import media.sovereign.sovemu.core.PairingText
 import media.sovereign.sovemu.core.PairingUi
 import media.sovereign.sovemu.core.QrCode
-import media.sovereign.sovemu.core.ServerAddress
-import media.sovereign.sovemu.core.SignInConfig
 
 /**
  * The TV's sign-in, as Sovereign's TVs: the server's address, then sign in. The address is checked
