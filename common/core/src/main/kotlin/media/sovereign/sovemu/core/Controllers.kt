@@ -598,6 +598,14 @@ fun controllerNeeded(touchscreen: Boolean, devices: List<InputDeviceInfo>): Bool
 object ControllerText {
     const val NEEDED = "Connect a game controller to play"
     const val NEEDED_HINT = "Pair one in your TV's Bluetooth settings, or plug one in."
+
+    /** Asked before a game starts with nothing to play it with. */
+    const val CONFIRM_TITLE = "No game controller connected"
+    const val CONFIRM_BODY =
+        "The game can't be played without one: the remote only moves around the menus. " +
+            "Connect a controller and the game starts."
+    const val CONFIRM_CANCEL = "Cancel"
+    const val CONFIRM_START = "Start anyway"
 }
 
 /** How a controller is connected, as the controllers screen says: null for one built in. */

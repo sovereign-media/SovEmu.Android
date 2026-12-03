@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +53,8 @@ import androidx.compose.ui.unit.dp
  *
  * Nothing behind an open panel can have the focus: the D-pad cannot leave it, and wherever else
  * the focus lands (the grid recomposing as a game is left, a restored card, the rail) it is
- * brought back to [focus], the panel's first button. Off while a drawer is over it ([trapFocus]).
+ * brought back to [focus], the panel's first button. Off while a drawer is over it ([trapFocus]),
+ * and while a question over the whole screen has the focus ([LocalScreenQuestion]).
  */
 @Composable
 fun <T : Any> SidePanel(
@@ -63,6 +65,7 @@ fun <T : Any> SidePanel(
     trapFocus: Boolean = true,
     content: @Composable ColumnScope.(T) -> Unit,
 ) {
+    val trapFocus = trapFocus && !LocalScreenQuestion.current
     // The last item stays drawn while the panel slides out: a plain holder, not state (writing
     // state read in this same composition would recompose it again).
     val last = remember { arrayOfNulls<Any>(1) }
@@ -135,3 +138,9 @@ fun PanelClose(onClose: () -> Unit, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) { LucideIcon(Lucide.X) }
 }
+
+/**
+ * A question is up over the whole screen (the app's own, drawn by its shell: no controller for a
+ * game, say), and has the focus: a side panel under it lets the focus go to it.
+ */
+val LocalScreenQuestion = compositionLocalOf { false }
