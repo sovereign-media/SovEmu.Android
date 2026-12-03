@@ -192,16 +192,21 @@ fun CoverCard(
                 .aspectRatio(aspect)
                 .remembersFocus(memory, "game:${game.id}", initial)
                 .borderIf(isOpen, 2.dp, Sov.Accent, shape),
-            shape,
+            12.dp,
         ) {
             // The tile and title are only a stand-in: once the cover is drawn they are not (a
             // cover hides them anyway, and drawing them under it costs fill rate on every frame).
-            var loaded by remember(game.id) { mutableStateOf(false) }
+            // Read only while drawing: a cover that loads redraws the card and recomposes nothing
+            // (a card scrolled into view was composed twice, tile, title and all).
+            val loaded = remember(game.id) { mutableStateOf(false) }
+            var failed by remember(game.id) { mutableStateOf(false) }
             Box(
-                Modifier.fillMaxSize().then(if (loaded) Modifier else Modifier.background(brush)),
+                Modifier.fillMaxSize().drawBehind { if (!loaded.value) drawRect(brush) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (!loaded) {
+                // The title stands in for art there is not, never while a cover loads (it is
+                // gone a frame later, and four lines of it cost a layout).
+                if (art == null || failed) {
                     Text(
                         game.title,
                         color = Color.White.copy(alpha = 0.8f),
@@ -216,7 +221,8 @@ fun CoverCard(
                     art,
                     Modifier.fillMaxSize(),
                     scale = if (fills) ContentScale.Crop else ContentScale.Fit,
-                    onLoaded = { loaded = it },
+                    onLoaded = { loaded.value = it },
+                    onFailed = { failed = true },
                     onShape = if (artAspect == null) {
                         { measured = artFills(it, aspect) }
                     } else {
@@ -570,13 +576,10 @@ private fun SaveThumb(s: SaveSlot, onClick: () -> Unit) {
                 .fillMaxWidth()
                 // The shot's own shape, as the player shows the game.
                 .aspectRatio(shotAspect(s.screenshotAspect))
+                .focusHalo({ focused }, 6.dp)
                 .clip(shape)
                 .background(Color.Black)
-                .border(
-                    if (focused) 3.dp else 1.dp,
-                    if (focused) Color.White.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.1f),
-                    shape,
-                ),
+                .borderIf(!focused, 1.dp, Color.White.copy(alpha = 0.1f), shape),
             contentAlignment = Alignment.Center,
         ) {
             s.screenshotUrl?.let { Screenshot(it, s.screenshotAspect, Modifier.fillMaxSize()) }

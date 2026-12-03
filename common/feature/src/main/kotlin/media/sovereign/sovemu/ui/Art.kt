@@ -40,6 +40,8 @@ fun Art(
     filterQuality: FilterQuality = DrawScope.DefaultFilterQuality,
     onLoaded: ((Boolean) -> Unit)? = null,
     onShape: ((Float) -> Unit)? = null,
+    /** The picture could not be loaded ([onLoaded] says false while it loads, too). */
+    onFailed: (() -> Unit)? = null,
 ) {
     val api = LocalApi.current
     val context = LocalContext.current
@@ -59,12 +61,13 @@ fun Art(
         modifier = modifier,
         filterQuality = filterQuality,
         onState = if (
-            onLoaded == null && onShape == null
+            onLoaded == null && onShape == null && onFailed == null
         ) {
             null
         } else {
             { state: AsyncImagePainter.State ->
                 onLoaded?.invoke(state is AsyncImagePainter.State.Success)
+                if (state is AsyncImagePainter.State.Error) onFailed?.invoke()
                 // The picture's own shape (width over height), once it has loaded.
                 if (state is AsyncImagePainter.State.Success) {
                     val size = state.painter.intrinsicSize
