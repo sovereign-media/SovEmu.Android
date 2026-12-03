@@ -53,13 +53,7 @@ private val READABLE = 560.dp
  * Settings: the app's own settings (music, controllers, display filters).
  */
 @Composable
-fun AccountScreen(
-    profile: ProfileFacts,
-    /** The server's uptime, read where it is shown: its tick redraws one card, not the screen. */
-    uptime: () -> String,
-    nav: Nav,
-    modifier: Modifier = Modifier,
-) {
+fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Modifier = Modifier) {
     var tab by rememberSaveable { mutableStateOf(AccountTab.Profile) }
     Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         val brandLine = LocalBrandLine.current
@@ -119,7 +113,7 @@ fun AccountScreen(
                             FactRow("App version", profile.appVersion)
                             FactRow("Server", profile.server)
                             FactRow("Server version", profile.serverVersion)
-                            FactRow("Server uptime", uptime())
+                            FactRow("Server uptime", uptime)
                         }
                     }
 

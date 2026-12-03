@@ -84,7 +84,7 @@ class AccountScreenTest {
                 CompositionLocalProvider(LocalDockFocus provides dock.takeIf { withDock }) {
                     if (showing) {
                         saved.SaveableStateProvider("account") {
-                            AccountScreen(profile, { "…" }, nav)
+                            AccountScreen(profile, "…", nav)
                         }
                     } else {
                         Text("Controllers screen")

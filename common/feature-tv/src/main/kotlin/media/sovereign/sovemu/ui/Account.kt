@@ -75,13 +75,7 @@ private val SETTINGS_WIDTH = 640.dp
  * setting) goes to the dock; Right from it stays, as nothing to its right takes the focus.
  */
 @Composable
-fun AccountScreen(
-    profile: ProfileFacts,
-    /** The server's uptime, read where it is shown: its tick redraws one line, not the screen. */
-    uptime: () -> String,
-    nav: Nav,
-    modifier: Modifier = Modifier,
-) {
+fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Modifier = Modifier) {
     var tab by rememberSaveable { mutableStateOf(AccountTab.Profile) }
     val memory = rememberFocusMemory()
     val dock = LocalDockFocus.current
@@ -303,7 +297,7 @@ private fun Modifier.panel(): Modifier = clip(RoundedCornerShape(28.dp))
 
 /** The Profile tab's panel: Account and This device, rows read but never focused. */
 @Composable
-private fun FactsPanel(profile: ProfileFacts, uptime: () -> String, modifier: Modifier = Modifier) {
+private fun FactsPanel(profile: ProfileFacts, uptime: String, modifier: Modifier = Modifier) {
     Column(modifier.panel().padding(horizontal = 20.dp, vertical = 12.dp)) {
         FactsHeading("Account")
         FactRow(Lucide.CalendarDays, "Member since", profile.memberSince)
@@ -319,7 +313,7 @@ private fun FactsPanel(profile: ProfileFacts, uptime: () -> String, modifier: Mo
         FactRow(Lucide.Info, "App version", profile.appVersion)
         FactRow(Lucide.Globe, "Server", profile.server)
         FactRow(Lucide.Server, "Server version", profile.serverVersion)
-        FactRow(Lucide.Timer, "Server uptime", uptime())
+        FactRow(Lucide.Timer, "Server uptime", uptime)
     }
 }
 

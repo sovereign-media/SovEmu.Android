@@ -6,12 +6,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import media.sovereign.sovemu.ClientEvents
@@ -34,8 +33,7 @@ enum class AccountTab(val label: String) {
 
 /**
  * The Account screen, as Sovereign.Android's `AccountViewModel`: the `Account` query's facts,
- * written out for both surfaces ([profile]), and the server's uptime, which ticks on its own
- * flow ([uptime]). The settings (music) are the app's own, kept by the shell that plays the
+ * written out for both surfaces ([profile]), and the server's uptime ([uptime]). The settings (music) are the app's own, kept by the shell that plays the
  * music, and reach the screen through its `Nav`.
  */
 @HiltViewModel
@@ -79,19 +77,15 @@ class AccountViewModel @Inject constructor(
         zone = zone,
     )
 
-    /** The server's uptime, written again each half minute while the screen shows it. */
-    val uptime: StateFlow<String> = combine(facts, ticks()) { f, now ->
-        ProfileFacts.uptime((f as? Load.Ready)?.value, f is Load.Failed, now)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AccountText.LOADING)
+    /**
+     * The server's uptime as of opening the screen: it is not kept up to date while the screen is
+     * shown (to the minute, it needs no ticking).
+     */
+    val uptime: StateFlow<String> = facts.map { f ->
+        ProfileFacts.uptime((f as? Load.Ready)?.value, f is Load.Failed, Instant.now())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, AccountText.LOADING)
 
     init {
         load()
-    }
-
-    private fun ticks() = flow {
-        while (true) {
-            emit(Instant.now())
-            delay(30_000)
-        }
     }
 }
