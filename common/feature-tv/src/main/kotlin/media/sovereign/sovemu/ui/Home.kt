@@ -3,6 +3,7 @@ package media.sovereign.sovemu.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -38,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -69,6 +71,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -158,6 +161,9 @@ private fun HomeContent(
     val recentRow = rememberRecentRowState(feed.recent.firstOrNull()?.id)
     // The featured game showing: the band's copy and its artwork, drawn apart, both follow it.
     var heroIndex by rememberSaveable { mutableIntStateOf(0) }
+    // The ticker changes game at once; only the band moving on by itself cross-fades (a fade per
+    // D-pad press stacked three or more full-band layers when pressed quickly).
+    var heroFades by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     // The game whose details panel is open over Home, and the card the focus goes back to when
     // it closes.
@@ -198,6 +204,7 @@ private fun HomeContent(
         HeroBackdrop(
             feed.featured,
             heroIndex,
+            heroFades,
             byId,
             Modifier.offset {
                 IntOffset(0, -scroll.value)
@@ -210,8 +217,9 @@ private fun HomeContent(
                 .padding(bottom = 112.dp),
         ) {
             val paused = details != null
-            Hero(feed.featured, heroIndex, {
-                heroIndex = it
+            Hero(feed.featured, heroIndex, { i, byPlayer ->
+                heroFades = !byPlayer
+                heroIndex = i
             }, { scroll.value }, byId, memory, systems.isEmpty(), paused, onFocus = {
                 scope.launch {
                     // A frame first: the TV's own scroll, which puts a focused item 30% down the
@@ -341,7 +349,8 @@ private val HERO_HEIGHT = 420.dp
 private fun Hero(
     games: List<Game>,
     index: Int,
-    onIndex: (Int) -> Unit,
+    /** The game to show, and whether the player chose it (the ticker) or the band moved on. */
+    onIndex: (index: Int, byPlayer: Boolean) -> Unit,
     /** The page's scroll, in pixels: the copy fades as it goes up under the wordmark. */
     scrolled: () -> Int,
     systems: Map<String, SystemSummary>,
@@ -355,11 +364,15 @@ private fun Hero(
 ) {
     val n = games.size
     var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(index, n, paused, focused) {
+    // Scrolled mostly out of sight, the band stops moving on: a change nobody sees still redrew
+    // it under the rows every few seconds, and the rows stuttered while being scrolled.
+    val bandPx = with(LocalDensity.current) { HERO_HEIGHT.toPx() }
+    val hidden by remember { derivedStateOf { scrolled() > bandPx / 2 } }
+    LaunchedEffect(index, n, paused, focused, hidden) {
         // Held while the band has the focus, so what OK opens is what the player is looking at.
-        if (paused || focused || index >= n - 1) return@LaunchedEffect
+        if (paused || focused || hidden || index >= n - 1) return@LaunchedEffect
         delay(ADVANCE_MS)
-        onIndex(index + 1)
+        onIndex(index + 1, false)
     }
     val box = Modifier.fillMaxWidth().height(HERO_HEIGHT)
     if (n == 0) {
@@ -477,7 +490,7 @@ private fun Hero(
                                 .focusProperties { if (i == 0 && dock != null) left = dock }
                                 .remembersFocus(memory, "hero:$i", initial = i == current),
                             onFocused = {
-                                onIndex(i)
+                                onIndex(i, true)
                                 // The hero is the top of the page: focusing it shows all of it.
                                 onFocus()
                             },
@@ -499,6 +512,8 @@ private fun Hero(
 private fun HeroBackdrop(
     games: List<Game>,
     index: Int,
+    /** Cross-fade to the game at [index]; false changes it at once. */
+    fades: Boolean,
     systems: Map<String, SystemSummary>,
     modifier: Modifier = Modifier,
 ) {
@@ -506,20 +521,27 @@ private fun HeroBackdrop(
     val game = games[index.coerceIn(0, games.size - 1)]
     Box(modifier.fillMaxWidth().height(HERO_HEIGHT).fadeOut(from = 0.6f)) {
         // Changing game cross-fades; only the outgoing and incoming slides are ever composed.
-        Crossfade(game, animationSpec = tween(700), label = "hero") { g ->
+        Crossfade(
+            game,
+            animationSpec = if (fades) tween(700) else snap(),
+            label = "hero",
+        ) { g ->
             Slide(g, systems[g.system])
         }
-        Box(Modifier.fillMaxSize().drawBehind { drawRect(HeroDim) }.background(HeroScrim))
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(HeroShade) })
     }
 }
 
-/** The backdrop's dim: the page's colour over the whole picture. */
-private val HeroDim = Sov.Surface.copy(alpha = 0.45f)
-
-/** Under the copy: dark at the left edge, gone by the middle. */
-private val HeroScrim = Brush.horizontalGradient(
-    0f to Color.Black.copy(alpha = 0.8f),
-    0.55f to Color.Transparent,
+/**
+ * The backdrop's shade, in one pass over the band: the page's colour at 45% over the whole picture
+ * (so the copy reads) with black under the copy, 80% at the left edge and gone by the middle. The
+ * stops are the two layers it replaces, composited: two band-sized passes on every frame, before.
+ */
+private val HeroShade = Brush.horizontalGradient(
+    0f to Color(0xE3010102),
+    0.275f to Color(0xAB040507),
+    0.55f to Sov.Surface.copy(alpha = 0.45f),
+    1f to Sov.Surface.copy(alpha = 0.45f),
 )
 
 /**
@@ -564,9 +586,12 @@ private fun TickerCell(
 private fun Slide(game: Game, system: SystemSummary?) {
     val c = system?.colour() ?: Sov.Accent
     val brush = remember(c) { tile(c, 0.25f) }
-    Box(Modifier.fillMaxSize().background(brush)) {
+    // The tile only until a screenshot covers it, read while drawing: under a loaded screenshot it
+    // was a band-sized fill on every frame for nothing.
+    val shown = remember(game.id) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().drawBehind { if (!shown.value) drawRect(brush) }) {
         if (game.image != null) {
-            Art(game.image, Modifier.fillMaxSize())
+            Art(game.image, Modifier.fillMaxSize(), onLoaded = { shown.value = it })
         } else if (game.thumb != null) {
             // A blur for the price of a 32-pixel decode: drawn up to size, the bitmap's own
             // filtering smears it (RenderEffect blurs cost a full-screen pass on every frame).
