@@ -8,9 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.browser.customtabs.CustomTabsIntent
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /** Opens the server's sign-in page at [authorizeUrl], through [BrowserSignInActivity]. */
 fun openBrowserSignIn(context: Context, authorizeUrl: String) {
