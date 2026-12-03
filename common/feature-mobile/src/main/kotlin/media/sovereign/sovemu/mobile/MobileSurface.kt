@@ -67,8 +67,8 @@ object MobileSurface : Surface {
             NavFrame(Section.Account, nav, user, systems) {
                 val account = hiltViewModel<AccountViewModel>()
                 val profile by account.profile.collectAsStateWithLifecycle()
-                val uptime by account.uptime.collectAsStateWithLifecycle()
-                AccountScreen(profile, uptime, nav)
+                val uptime = account.uptime.collectAsStateWithLifecycle()
+                AccountScreen(profile, { uptime.value }, nav)
             }
         }
         entry<Route.Home>({ it.key }) {

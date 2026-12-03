@@ -70,7 +70,7 @@ class SignOutOfflineTest {
                     nav,
                     user = null,
                     systems = emptyList(),
-                ) { if (accountOpen) AccountScreen(offline, "Unavailable", nav) }
+                ) { if (accountOpen) AccountScreen(offline, { "Unavailable" }, nav) }
             }
         }
         rule.onNodeWithContentDescription("Account").performClick()

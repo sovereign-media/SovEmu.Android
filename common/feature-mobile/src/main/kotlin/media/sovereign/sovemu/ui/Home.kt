@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +40,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -325,8 +327,12 @@ private fun Hero(
     val n = games.size
     // The ends are ends: nothing wraps round, and moving on by itself stops at the last game.
     val go = { i: Int -> if (n > 0) onIndex(i.coerceIn(0, n - 1)) }
-    LaunchedEffect(index, n, paused) {
-        if (paused || index >= n - 1) return@LaunchedEffect
+    // Scrolled mostly out of sight, the band stops moving on: a change nobody sees still redrew
+    // it under the rows every few seconds.
+    var bandPx by remember { mutableIntStateOf(0) }
+    val hidden by remember { derivedStateOf { bandPx > 0 && scrolled() > bandPx / 2 } }
+    LaunchedEffect(index, n, paused, hidden) {
+        if (paused || hidden || index >= n - 1) return@LaunchedEffect
         delay(ADVANCE_MS)
         onIndex(index + 1)
     }
@@ -336,7 +342,10 @@ private fun Hero(
         )
     } else {
         Modifier.fillMaxWidth().aspectRatio(1f)
-    }.onSizeChanged { onHeight(it.height) }
+    }.onSizeChanged {
+        bandPx = it.height
+        onHeight(it.height)
+    }
     if (n == 0) {
         Box(
             box.background(Brush.radialGradient(listOf(Color(0xFF1E2A4A), Sov.Surface))),
@@ -524,17 +533,16 @@ private fun HeroBackdrop(
         Crossfade(game, animationSpec = tween(700), label = "hero") { g ->
             Slide(g, systems[g.system])
         }
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(
-                    0f to Color.Black.copy(alpha = 0.85f),
-                    0.5f to Color.Black.copy(alpha = 0.35f),
-                    1f to Color.Transparent,
-                ),
-            ),
-        )
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(HeroShade) })
     }
 }
+
+/** Under the hero's copy: dark at the left edge, gone by the right. Made once, not per frame. */
+private val HeroShade = Brush.horizontalGradient(
+    0f to Color.Black.copy(alpha = 0.85f),
+    0.5f to Color.Black.copy(alpha = 0.35f),
+    1f to Color.Transparent,
+)
 
 @Composable
 private fun Arrow(

@@ -29,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -87,7 +86,7 @@ fun ControllerSettings(
     onSystem: (String) -> Unit = {},
 ) {
     val state by settings.state.collectAsStateWithLifecycle()
-    val devices by controller.devices.collectAsState()
+    val devices by controller.devices.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf<Int?>(null) }
     val device = devices.firstOrNull { it.device == selected }
     // A controller unplugged while open: back to the list.
