@@ -45,7 +45,9 @@ A module depends only on those below it; the graph is in `settings.gradle.kts`.
   the phone's alone. Home, Search, a system's games and the frame around them (`NavFrame`: the
   TV's dock; the phone's tab bar, or a dock on a wide screen) are each surface's own; the pieces
   both draw alike stay in `:common:feature` (`SystemParts.kt`: the cover card, the game panel,
-  the filter drawer with the surface's search field as its slot, the jump strip). The player is
+  the filter drawer with the surface's search field as its slot, the jump strip; `HomeParts.kt`:
+  Home's rows, game and system cards and a featured game's backdrop; `GamePanelHost`, the panel
+  with its saves, patches and collections drawer, on Home and a system's page alike). The player is
   shared (`sharedRoutes`): it is the same on both, and its touch controller follows
   `InputPresence`, not the surface.
   An entry reads what changes (`AppRoutes.user`, `.systems`) through its `State` when it is
