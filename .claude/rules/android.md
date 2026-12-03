@@ -136,6 +136,13 @@ in `Auth.kt` is not GraphQL, and is read with Apollo's `JsonReader`).
   Navigation 3's `NavDisplay` (which keeps each entry's saved state under `Route.key`). There is
   no NavController or Navigation-Compose. System Back pops it, and pushing a route already on
   the stack pops back to it. Screens get a `Nav` of callbacks, never the stack.
+- **Deep links are `sovemu://<server>/<the web client's path>?<its query>`** (`DeepLink.kt`):
+  a self-hosted server cannot have verified https App Links, so every app's `MainActivity`
+  takes the scheme. They open a game's panel (`/?game=`, `/system/?id=&game=`), a system,
+  Search (`q=`) or a game started at once (`/play/?game=&start=`), on the server in use, or
+  after moving to another server with accounts here; a server nobody here is signed in to is
+  refused. The signed-in app opens one (`Shell.pendingLink`) once the systems have loaded,
+  never over a game being played: it waits until the game is left.
 - **While a game is playing, controller events go to the game**, not to Compose focus
   (`SovEmuActivity.dispatchKeyEvent`), except while the in-game menu or the controllers screen is
   open (`Controller.toGame`), which must stay usable with a D-pad. Once the game is up, Back opens

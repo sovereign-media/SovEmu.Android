@@ -41,8 +41,10 @@ fun SearchScreen(
     systems: List<SystemSummary>,
     onOpen: (Game) -> Unit,
     modifier: Modifier = Modifier,
+    /** The text the field starts with: a deep link's `q=`. */
+    initialQuery: String = "",
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
     // Asking (after a pause in typing, the latest query only) is the ViewModel's; this draws it.
     val byId = remember(systems) { systems.associateBy { it.id } }
     val memory = rememberFocusMemory()

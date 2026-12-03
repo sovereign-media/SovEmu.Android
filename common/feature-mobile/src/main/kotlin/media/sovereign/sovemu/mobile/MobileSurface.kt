@@ -94,14 +94,20 @@ object MobileSurface : Surface {
                 )
             }
         }
-        entry<Route.Search>({ it.key }) {
+        entry<Route.Search>({ it.key }) { r ->
             NavFrame(Section.Search, nav, user, systems) {
                 val search = hiltViewModel<SearchViewModel>()
                 val results by search.results.collectAsStateWithLifecycle()
-                SearchScreen(results, search::query, systems, onOpen = { game ->
-                    systems.firstOrNull { it.id == game.system }
-                        ?.let { push(Route.System(it, game.id)) }
-                })
+                SearchScreen(
+                    results,
+                    search::query,
+                    systems,
+                    onOpen = { game ->
+                        systems.firstOrNull { it.id == game.system }
+                            ?.let { push(Route.System(it, game.id)) }
+                    },
+                    initialQuery = r.query,
+                )
             }
         }
         entry<Route.System>({ it.key }) { r ->

@@ -287,6 +287,13 @@ query SystemGames($id: ID!) {
   }
 }
 
+# One game by its ID: a deep link's (`sovemu://…/play/?game=N`).
+query Game($id: Int!) {
+  game(id: $id) {
+    ...GameFields
+  }
+}
+
 query Saves($id: Int!) {
   game(id: $id) {
     saves {
