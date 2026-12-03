@@ -56,8 +56,33 @@ fun VideoSnap(
     }
     var drawing by remember(url) { mutableStateOf(false) }
     val shown = animateFloatAsState(if (drawing) 1f else 0f, tween(400), label = "snap")
-    val player = remember {
-        ExoPlayer.Builder(context)
+    // Made when a video is first due, after the pause: not as the panel slides in (building one,
+    // its renderers and threads, took a frame or more on the main thread on a Fire TV Stick), and
+    // never when the player moves on before any video starts.
+    var player by remember { mutableStateOf<ExoPlayer?>(null) }
+    DisposableEffect(player) {
+        val p = player
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                drawing = true
+            }
+        }
+        p?.addListener(listener)
+        onDispose {
+            p?.removeListener(listener)
+            p?.release()
+        }
+    }
+    // Out of sight (the app stopped), the video pauses rather than decoding for no one.
+    LifecycleStartEffect(player) {
+        player?.playWhenReady = true
+        onStopOrDispose { player?.playWhenReady = false }
+    }
+    LaunchedEffect(url) {
+        player?.stop()
+        player?.clearMediaItems()
+        delay(START_DELAY_MS)
+        val p = player ?: ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(api.client)))
             .build()
             .apply {
@@ -65,36 +90,16 @@ fun VideoSnap(
                 repeatMode = Player.REPEAT_MODE_ONE
                 playWhenReady = true
             }
-    }
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onRenderedFirstFrame() {
-                drawing = true
-            }
-        }
-        player.addListener(listener)
-        onDispose {
-            player.removeListener(listener)
-            player.release()
-        }
-    }
-    // Out of sight (the app stopped), the video pauses rather than decoding for no one.
-    LifecycleStartEffect(player) {
-        player.playWhenReady = true
-        onStopOrDispose { player.playWhenReady = false }
-    }
-    LaunchedEffect(url) {
-        player.stop()
-        player.clearMediaItems()
-        delay(START_DELAY_MS)
-        player.setMediaItem(MediaItem.fromUri(url))
-        player.prepare()
+            .also { player = it }
+        p.setMediaItem(MediaItem.fromUri(url))
+        p.prepare()
     }
     Box(modifier) {
         // Clipped: below the window, a SurfaceView punches its hole with a canvas-wide clear
         // (Android 9, Fire OS 7), which unclipped erased the whole screen drawn before it.
         AndroidView(
-            factory = { SurfaceView(it).also(player::setVideoSurfaceView) },
+            factory = ::SurfaceView,
+            update = { view -> player?.setVideoSurfaceView(view) },
             modifier = Modifier.matchParentSize().clipToBounds(),
         )
         // Read in the layer, so the fade redraws the cover without recomposing it.
