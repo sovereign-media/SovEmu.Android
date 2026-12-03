@@ -56,11 +56,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import media.sovereign.sovemu.core.AuthState
 import media.sovereign.sovemu.core.ClientInfo
+import media.sovereign.sovemu.core.DeepLink
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.IdlePicker
+import media.sovereign.sovemu.core.LinkPlan
+import media.sovereign.sovemu.core.LinkStart
+import media.sovereign.sovemu.core.LinkStep
 import media.sovereign.sovemu.core.MenuTrack
 import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.User
+import media.sovereign.sovemu.core.attempt
 import media.sovereign.sovemu.ui.HomeViewModel
 import media.sovereign.sovemu.ui.LaunchPage
 import media.sovereign.sovemu.ui.LaunchScreens
@@ -90,8 +95,9 @@ sealed interface Route {
         override val key = "home"
     }
 
-    data object Search : Route {
-        override val key = "search"
+    /** Search; [query] the text it starts with (a deep link's). */
+    data class Search(val query: String = "") : Route {
+        override val key = if (query.isEmpty()) "search" else "search:$query"
     }
 
     data class System(val system: SystemSummary, val open: Int? = null) : Route {
@@ -131,6 +137,14 @@ sealed interface Route {
     }
 }
 
+/** The player's [Start] for a link's. */
+private fun LinkStart.toStart(): Start = when (this) {
+    LinkStart.Ask -> Start.Ask
+    LinkStart.Continue -> Start.Continue
+    LinkStart.New -> Start.New
+    is LinkStart.Slot -> Start.FromSlot(slot)
+}
+
 /** A track that started, for the toast: [key] new for each start, so the same track twice shows twice. */
 data class NowPlaying(val key: Int, val track: MenuTrack)
 
@@ -154,7 +168,15 @@ class Shell(
     val keepScreenOn: (Boolean) -> Unit,
     /** Leave the app (Back on Home, confirmed). */
     val quit: () -> Unit,
+    /** Tells the player something briefly, over whatever is on screen (a link that failed). */
+    val say: (String) -> Unit = {},
 ) {
+    /**
+     * A deep link waiting to be opened: by the signed-in app, once someone is signed in on its
+     * server, the library's systems have loaded and no game is being played.
+     */
+    var pendingLink by mutableStateOf<DeepLink?>(null)
+
     /** The menus' music. */
     var musicOn by mutableStateOf(settings.music)
 
@@ -290,7 +312,7 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
     val nav = remember {
         Nav(
             home = { stack.removeRange(1, stack.size) },
-            search = { push(Route.Search) },
+            search = { push(Route.Search()) },
             system = { push(Route.System(it)) },
             music = { musicOn },
             screensaver = { idleMinutes },
@@ -366,6 +388,41 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
     // menu): its sign-in form opens again to take it.
     LaunchedEffect(Unit) {
         if (BrowserSignIn.redirect.value != null) push(Route.Accounts)
+    }
+    // A deep link opens over Home once the systems it names have loaded; never over a game being
+    // played (it waits until the game is left), so a link that arrives mid-game loses nothing.
+    val link = pendingLink
+    LaunchedEffect(link, inGame, systems) {
+        if (link == null || inGame || systems.isEmpty()) return@LaunchedEffect
+        // Cleared only once the game has come: clearing it changes this effect's key, which
+        // would cancel the request still on its way.
+        val steps = attempt { LinkPlan.of(link.target, api::game) }
+            .also { pendingLink = null }
+            .getOrElse {
+                say("That link's game could not be opened")
+                return@LaunchedEffect
+            }
+        stack.removeRange(1, stack.size)
+        for (step in steps) {
+            when (step) {
+                is LinkStep.Search -> push(Route.Search(step.query))
+
+                is LinkStep.System -> {
+                    val system = systems.firstOrNull { it.id == step.system }
+                    if (system == null) {
+                        say("This server has no system \"${step.system}\"")
+                        return@LaunchedEffect
+                    }
+                    push(Route.System(system, step.gameId))
+                }
+
+                is LinkStep.Play -> {
+                    val system = systems.firstOrNull { it.id == step.game.system }
+                        ?: return@LaunchedEffect
+                    push(Route.Play(system, step.game, step.start.toStart()))
+                }
+            }
+        }
     }
     val background by store.background.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().scanlines(route !is Route.Play || idle.on)) {

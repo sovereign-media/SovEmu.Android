@@ -71,6 +71,7 @@ import media.sovereign.sovemu.core.graphql.CreateCollectionMutation
 import media.sovereign.sovemu.core.graphql.DeleteCheatMutation
 import media.sovereign.sovemu.core.graphql.DisplayFiltersQuery
 import media.sovereign.sovemu.core.graphql.GameDecorationQuery
+import media.sovereign.sovemu.core.graphql.GameQuery
 import media.sovereign.sovemu.core.graphql.HomeQuery
 import media.sovereign.sovemu.core.graphql.LoadStateMutation
 import media.sovereign.sovemu.core.graphql.MenuMusicQuery
@@ -510,6 +511,10 @@ class SovEmuApi(
     override suspend fun setInCollection(collectionId: Int, gameId: Int, member: Boolean) {
         mutate(SetInCollectionMutation(collectionId, gameId, member))
     }
+
+    /** One game by its ID (a deep link's); a game the server does not have throws. */
+    suspend fun game(id: Int): Game = query(GameQuery(id)).game.gameFields
+
     suspend fun games(system: String): List<Game> =
         query(SystemGamesQuery(system)).system?.games?.map { it.gameFields }
             ?: throw ApiException("NOT_FOUND", "No such system")

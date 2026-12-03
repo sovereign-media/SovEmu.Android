@@ -1,6 +1,7 @@
 package media.sovereign.sovemu
 
 import android.app.Instrumentation
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -11,6 +12,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -55,8 +57,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import media.sovereign.sovemu.core.AuthState
 import media.sovereign.sovemu.core.ClientInfo
+import media.sovereign.sovemu.core.DeepLink
 import media.sovereign.sovemu.core.Game
 import media.sovereign.sovemu.core.IdlePicker
+import media.sovereign.sovemu.core.LinkLanding
+import media.sovereign.sovemu.core.ServerChooser
+import media.sovereign.sovemu.core.ServerMove
 import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.UsbPadKind
 import media.sovereign.sovemu.core.UsbPadState
@@ -208,6 +214,7 @@ abstract class SovEmuActivity : ComponentActivity() {
                 }
             },
             quit = ::finish,
+            say = ::say,
         )
         // Each new track named in a toast at the top left.
         music.onTrack = { shell.trackStarted(it) }
@@ -226,6 +233,8 @@ abstract class SovEmuActivity : ComponentActivity() {
             // stored copy lets a sign-in refresh when it cannot).
             lifecycleScope.launch { attempt { api.bootstrap() } }
         }
+        // A deep link the app was opened with; not again when the window is made afresh.
+        if (savedInstanceState == null) open(intent)
         setContent {
             // Artwork goes through the API's client (its timeouts; /media URLs are signed).
             setSingletonImageLoaderFactory { context ->
@@ -242,6 +251,49 @@ abstract class SovEmuActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        open(intent)
+    }
+
+    /**
+     * Opens a deep link (`sovemu://`, [DeepLink]): on the server in use, the signed-in app opens
+     * it ([Shell.pendingLink]); on another server with accounts here, the app moves there first,
+     * as *Choose a server* does. A link to a server nobody here is signed in to is refused.
+     */
+    private fun open(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val link = intent.dataString?.let(DeepLink::parse) ?: return
+        val accounts = api.session.allAccounts.value
+        when (val landing = LinkLanding.of(link, accounts, settings.serverUrl)) {
+            LinkLanding.Here -> shell.pendingLink = link
+
+            LinkLanding.Unknown ->
+                say("Sign in to ${link.server} on this ${clientInfo.kind.noun} to open its links")
+
+            is LinkLanding.Move -> {
+                // Moving server ends the game being played: the link is left for after it.
+                if (shell.playing) {
+                    say("Leave the game to open a link to ${link.server}")
+                    return
+                }
+                shell.pendingLink = link
+                lifecycleScope.launch {
+                    val move = ServerChooser(api, api.session).choose(landing.server)
+                    if (move is ServerMove.Failed) {
+                        shell.pendingLink = null
+                        say(move.message)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun say(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     private fun updateMusic() = music.play(shell.menusWantMusic && foreground)
