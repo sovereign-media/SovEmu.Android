@@ -51,7 +51,7 @@ fun NoControllerConfirm(onCancel: () -> Unit, onStart: () -> Unit, modifier: Mod
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.width(520.dp)
+            Modifier.width(600.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(Sov.Panel)
                 .border(1.dp, Sov.Edge, RoundedCornerShape(16.dp))

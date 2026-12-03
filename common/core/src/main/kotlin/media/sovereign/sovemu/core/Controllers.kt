@@ -601,9 +601,7 @@ object ControllerText {
 
     /** Asked before a game starts with nothing to play it with. */
     const val CONFIRM_TITLE = "No game controller connected"
-    const val CONFIRM_BODY =
-        "The game can't be played without one: the remote only moves around the menus. " +
-            "Connect a controller and the game starts."
+    const val CONFIRM_BODY = "A controller is required for proper gameplay, please connect one"
     const val CONFIRM_CANCEL = "Cancel"
     const val CONFIRM_START = "Start anyway"
 }
