@@ -77,7 +77,6 @@ import media.sovereign.sovemu.ui.PlayerScreen
 import media.sovereign.sovemu.ui.PlayerViewModel
 import media.sovereign.sovemu.ui.QuitConfirm
 import media.sovereign.sovemu.ui.QuitOnRootBack
-import media.sovereign.sovemu.ui.Screensaver
 import media.sovereign.sovemu.ui.SearchViewModel
 import media.sovereign.sovemu.ui.Section
 import media.sovereign.sovemu.ui.SignInTvViewModel
@@ -91,7 +90,7 @@ import media.sovereign.sovemu.ui.scanlines
  * what lives as long as the process (the settings, the server and its session, the library's
  * state) and which app it is ([clientInfo]). The TV apps draw for a D-pad from the sofa and type
  * with the app's own keyboard; the phone and tablet app draws for touch and shows the touch
- * controller. What lives with the window (controllers, music, the screensaver's timer, input
+ * controller. What lives with the window (controllers, music, input
  * routing) is made here; the app over it is [SovEmuApp], drawing its app's [surface].
  */
 abstract class SovEmuActivity : ComponentActivity() {
@@ -159,18 +158,11 @@ abstract class SovEmuActivity : ComponentActivity() {
     /** When the app went to the background (monotonic), for the picker that returns after idle. */
     private var backgroundedAt: Long? = null
 
-    /** The screensaver: shown after a while without input, while the app is in the foreground. */
-    private val idle = Idle()
-
-    /** The key whose press ended the screensaver: its release is swallowed too. */
-    private var swallowKey: Int? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Awake while the app is open: after a while without input it shows its own screensaver
-        // (game videos), rather than the TV dimming or sleeping.
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // The screen is kept on only while a game is played (Shell's keepsScreenOn): in the menus
+        // the device's own screensaver and sleep run as they would in any other app.
         // Compose paints every pixel: the window's own background would be a wasted full-screen
         // fill on every frame (fill rate is what a TV's GPU runs out of first).
         window.setBackgroundDrawable(null)
@@ -204,7 +196,7 @@ abstract class SovEmuActivity : ComponentActivity() {
         presence = InputPresence(this, controller, tv)
         music = MenuMusic(this, api, lifecycleScope)
         shell = Shell(
-            settings, api, store, controller, presence, idle, lifecycleScope,
+            settings, api, store, controller, presence, lifecycleScope,
             onMusic = ::updateMusic,
             keepScreenOn = { on ->
                 if (on) {
@@ -301,7 +293,6 @@ abstract class SovEmuActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         foreground = true
-        idle.started()
         updateMusic()
         // Back after a long while: whoever picks up the remote now chooses who they are.
         val now = SystemClock.elapsedRealtime()
@@ -325,8 +316,6 @@ abstract class SovEmuActivity : ComponentActivity() {
     override fun onStop() {
         foreground = false
         backgroundedAt = SystemClock.elapsedRealtime()
-        // Out of sight, the screensaver ends: nothing could dismiss it, and its videos have sound.
-        idle.stopped()
         updateMusic()
         super.onStop()
     }
@@ -344,19 +333,6 @@ abstract class SovEmuActivity : ComponentActivity() {
     // every controller event goes to the game. Otherwise the system handles them (D-pad focus,
     // A to click, B to go back).
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // Any button ends the screensaver, and does nothing else (its release included).
-        if (idle.on) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                idle.input()
-                swallowKey = event.keyCode
-            }
-            return true
-        }
-        idle.input()
-        if (swallowKey == event.keyCode) {
-            if (event.action == KeyEvent.ACTION_UP) swallowKey = null
-            return true
-        }
         if (controller.captureKey(event)) return true
         // The guide/home button opens (and closes) the in-game menu: with only a controller in
         // hand, B goes to the game, so this and Select+Start are the ways out.
@@ -372,27 +348,12 @@ abstract class SovEmuActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (idle.on) {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) idle.input()
-            return true
-        }
-        idle.input()
-        return super.dispatchTouchEvent(event)
-    }
-
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        // A stick pushed well over (not resting noise) counts as input, and ends the screensaver.
-        if (stickMoved(event) && idle.input()) return true
-        if (idle.on) return true
         if (controller.captureMotion(event)) return true
         if (shell.playing && controller.toGame && controller.onMotion(event)) return true
         return super.dispatchGenericMotionEvent(event)
     }
 }
-
-/** The screensaver's choices, in minutes without input (0: never). */
-internal val SCREENSAVER_CHOICES = listOf(3, 5, 10, 0)
 
 private fun stickMoved(e: MotionEvent): Boolean {
     for (axis in STICK_AXES) if (kotlin.math.abs(e.getAxisValue(axis)) > 0.5f) return true

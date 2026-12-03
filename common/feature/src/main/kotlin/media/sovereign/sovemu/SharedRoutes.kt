@@ -71,7 +71,6 @@ import media.sovereign.sovemu.ui.PlayerScreen
 import media.sovereign.sovemu.ui.PlayerViewModel
 import media.sovereign.sovemu.ui.QuitConfirm
 import media.sovereign.sovemu.ui.QuitOnRootBack
-import media.sovereign.sovemu.ui.Screensaver
 import media.sovereign.sovemu.ui.SearchViewModel
 import media.sovereign.sovemu.ui.SignInTvViewModel
 import media.sovereign.sovemu.ui.Sov

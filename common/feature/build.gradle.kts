@@ -1,5 +1,5 @@
 // The screens, shared by every app: sign-in, home, a system's games, search, the player and its
-// menus, controllers, the screensaver; Navigation 3 over the back stack (`Nav`, `Route`), and
+// menus, controllers; Navigation 3 over the back stack (`Nav`, `Route`), and
 // `SovEmuActivity`, which each app's MainActivity extends. Draws with `:common:designsystem`.
 plugins {
     id("sovemu.android.library")

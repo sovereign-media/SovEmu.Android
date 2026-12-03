@@ -42,8 +42,6 @@ class SignOutOfflineTest {
 
         music = { false },
         toggleMusic = {},
-        screensaver = { 0 },
-        nextScreensaver = {},
 
         signOut = { signedOut++ },
         account = { accountOpen = true },

@@ -11,13 +11,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
@@ -35,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,8 +76,6 @@ import media.sovereign.sovemu.ui.PlayerScreen
 import media.sovereign.sovemu.ui.PlayerViewModel
 import media.sovereign.sovemu.ui.QuitConfirm
 import media.sovereign.sovemu.ui.QuitOnRootBack
-import media.sovereign.sovemu.ui.SCREENSAVER_BAR_HEIGHT
-import media.sovereign.sovemu.ui.Screensaver
 import media.sovereign.sovemu.ui.SearchViewModel
 import media.sovereign.sovemu.ui.Section
 import media.sovereign.sovemu.ui.SignInTvViewModel
@@ -149,8 +146,16 @@ private fun LinkStart.toStart(): Start = when (this) {
 data class NowPlaying(val key: Int, val track: MenuTrack)
 
 /**
- * What the shared app holds of the activity: the singletons, the window's controllers, music and
- * screensaver, and the app-wide settings the Account screen switches. The activity makes one and
+ * Whether the app keeps the screen on: only while a game is being played (not paused), where the
+ * player may watch without pressing anything. Everywhere else the device's own screensaver and
+ * sleep run on their own timers, as Amazon's Fire TV certification checks; they also stop a TV
+ * switched off (a sound bar keeping the HDMI link up) from playing the menu music for ever.
+ */
+fun keepsScreenOn(inGame: Boolean, gamePaused: Boolean): Boolean = inGame && !gamePaused
+
+/**
+ * What the shared app holds of the activity: the singletons, the window's controllers and music,
+ * and the app-wide settings the Account screen switches. The activity makes one and
  * reads back whether a game is playing ([playing]) for its input routing.
  */
 class Shell(
@@ -159,12 +164,11 @@ class Shell(
     val store: Store,
     val controller: Controller,
     val presence: InputPresence,
-    val idle: Idle,
     /** Work that outlives a screen (a sign-out's revoke): the activity's. */
     val scope: CoroutineScope,
     /** The menus' music should start or stop ([menusWantMusic] changed). */
     private val onMusic: () -> Unit,
-    /** Keep the screen on (false: the device's own sleep timer takes over). */
+    /** Keep the screen on (false: the device's own screensaver and sleep timers take over). */
     val keepScreenOn: (Boolean) -> Unit,
     /** Leave the app (Back on Home, confirmed). */
     val quit: () -> Unit,
@@ -180,7 +184,7 @@ class Shell(
     /** The menus' music. */
     var musicOn by mutableStateOf(settings.music)
 
-    /** A game is paused (its menu is open): the screensaver may start over it. */
+    /** A game is paused (its menu is open): the screen need not stay on. */
     var gamePaused by mutableStateOf(false)
 
     /** True while a game is playing: controller input goes to the game, not the UI. */
@@ -211,7 +215,7 @@ class Shell(
 /**
  * What one surface draws over the shared app, as Sovereign.Android's two UI stacks: the TV apps
  * (`:common:feature-tv`) and the phone and tablet app (`:common:feature-mobile`) each give their
- * own screens. The back stack, settings, screensaver and quit question are shared.
+ * own screens. The back stack, settings and quit question are shared.
  */
 interface Surface {
     /**
@@ -257,8 +261,8 @@ class AppRoutes(
 
 /**
  * The app over [shell], drawing [surface]'s screens: the sign-in screens while nobody is signed
- * in, else the signed-in app (its back stack, the Account screen's settings, the screensaver, scan
- * lines and the quit question), shared by every app.
+ * in, else the signed-in app (its back stack, the Account screen's settings, scan lines and the
+ * quit question), shared by every app.
  */
 @Composable
 fun SovEmuApp(shell: Shell, surface: Surface): Unit = with(shell) {
@@ -307,7 +311,6 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
     fun pop() {
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
-    var idleMinutes by remember { mutableIntStateOf(settings.screensaverMinutes) }
     val stats = remember { mutableStateOf(settings.stats) }
     val nav = remember {
         Nav(
@@ -315,12 +318,6 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
             search = { push(Route.Search()) },
             system = { push(Route.System(it)) },
             music = { musicOn },
-            screensaver = { idleMinutes },
-            nextScreensaver = {
-                val next = SCREENSAVER_CHOICES.indexOf(idleMinutes) + 1
-                idleMinutes = SCREENSAVER_CHOICES[next % SCREENSAVER_CHOICES.size]
-                settings.screensaverMinutes = idleMinutes
-            },
             toggleMusic = {
                 musicOn = !musicOn
                 settings.music = musicOn
@@ -345,34 +342,23 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
     val systems by systemsState
     val route = stack.last()
     val app = remember(shell) { AppRoutes(shell, nav, user, systemsState, ::push, ::pop, stats) }
-    // The screensaver, after idleMinutes without input: in the menus, or over a paused game
-    // (never over one being played), and only while the app is in the foreground.
     val inGame = route is Route.Play
-    val canIdle = (!inGame || gamePaused) && idle.foreground
-    val saverShown = idle.on && canIdle
-    // Music in the menus and over the screensaver (whose videos are silent), even over a paused
-    // game; never over a game being played, which has its own sound, nor once the screensaver
-    // has gone dark.
-    val musicPlays = musicOn && (!inGame || saverShown) && !(saverShown && idle.asleep)
+    // Music in the menus; never over a game, which has its own sound.
+    val musicPlays = musicOn && !inGame
     SideEffect {
         if (route is Route.Play) controller.analogSticks = route.system.needsGpu
         showing(playing = inGame, music = musicPlays)
     }
-    // Asleep, the screen no longer stays on: the device's own sleep timer takes over.
-    LaunchedEffect(idle.asleep) {
-        keepScreenOn(!idle.asleep)
+    // The screen stays on only while a game is played: anywhere else the device's own
+    // screensaver and sleep take over when their timers say. Leaving the signed-in app (a
+    // sign-out) lets the screen go.
+    val screenOn = keepsScreenOn(inGame, gamePaused)
+    DisposableEffect(screenOn) {
+        keepScreenOn(screenOn)
+        onDispose { keepScreenOn(false) }
     }
-    LaunchedEffect(idleMinutes, canIdle) {
-        if (idleMinutes == 0 || !canIdle) return@LaunchedEffect
-        idle.restart()
-        while (true) {
-            delay(5_000)
-            idle.check(idleMinutes)
-        }
-    }
-
-    // Scan lines over the menus and the screensaver (over a paused game too); never over a
-    // game being shown, whose stream is the console's own picture.
+    // Scan lines over the menus; never over a game being shown, whose stream is the console's
+    // own picture.
     // The screen keeps its own focus while the quit question is up, and gets it back after.
     val screenFocus = remember { FocusRequester() }
     var askedToQuit by remember { mutableStateOf(false) }
@@ -425,7 +411,7 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
         }
     }
     val background by store.background.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().scanlines(route !is Route.Play || idle.on)) {
+    Box(Modifier.fillMaxSize().scanlines(route !is Route.Play)) {
         Box(Modifier.fillMaxSize().focusRequester(screenFocus).focusRestorer().focusGroup()) {
             CompositionLocalProvider(LocalBackground provides background) {
                 NavDisplay(
@@ -453,27 +439,13 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
                 )
             }
         }
-        if (saverShown) {
-            if (idle.asleep) {
-                // Played long enough: dark and silent until a press (the device may sleep).
-                Box(Modifier.fillMaxSize().background(Color.Black))
-            } else {
-                Screensaver(
-                    api,
-                    remember(systems) { systems.associateBy { it.id } },
-                    store::randomScreensaverGame,
-                )
-            }
-        }
-        // The track that just started, named at the bottom left (over the screensaver, above
-        // its game's bar): only while the music plays.
+        // The track that just started, named at the bottom left: only while the music plays.
         nowPlaying?.let { now ->
             if (musicPlays) {
                 key(now.key) {
                     NowPlayingToast(
                         now.track,
-                        Modifier.align(Alignment.BottomStart)
-                            .padding(bottom = if (saverShown) SCREENSAVER_BAR_HEIGHT else 0.dp),
+                        Modifier.align(Alignment.BottomStart),
                     )
                 }
             }

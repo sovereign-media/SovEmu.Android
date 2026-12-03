@@ -8,7 +8,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** A USB pad's left stick moves through the menus as a real pad's does: as the D-pad. */
+/**
+ * A USB pad moves through the menus as a real pad does, through Android's input: its left stick
+ * as the D-pad.
+ */
 @RunWith(RobolectricTestRunner::class)
 class UsbPadEventsTest {
     private var now = 1_000L
@@ -94,6 +97,26 @@ class UsbPadEventsTest {
         val left = KeyEvent.KEYCODE_DPAD_LEFT
         assertEquals(listOf("down $left 0", "up $left 0"), injected.described())
         assertTrue(timers.isEmpty())
+    }
+
+    /**
+     * In the menus every button goes through Android's input, never straight to the activity:
+     * only input Android sees resets the device's screensaver and sleep timers, and the menus no
+     * longer hold the screen on, so a press given straight to the activity would let the TV sleep
+     * under someone browsing with a wired pad.
+     */
+    @Test
+    fun inTheMenusEveryButtonGoesThroughAndroid() {
+        val buttons = listOf("south", "east", "start", "up", "down", "left", "right", "guide")
+        for (button in buttons) {
+            events.changed(1, UsbPadState(held = setOf(button)), now)
+            events.changed(1, UsbPadState(), now)
+        }
+        assertTrue("nothing given straight to the activity", given.isEmpty())
+        assertEquals(buttons.size * 2, injected.size)
+        // As Android translates a real pad's: A clicks, B is Back.
+        assertEquals(KeyEvent.KEYCODE_DPAD_CENTER, injected[0].keyCode)
+        assertEquals(KeyEvent.KEYCODE_BACK, injected[2].keyCode)
     }
 
     @Test

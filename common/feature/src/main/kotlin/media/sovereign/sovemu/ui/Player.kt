@@ -195,7 +195,7 @@ fun PlayerScreen(
     onStatsChange: (Boolean) -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Paused (the in-game menu or the controllers screen is open): the screensaver may start. */
+    /** Paused (the in-game menu or the controllers screen is open): the screen may sleep. */
     onPaused: (Boolean) -> Unit = {},
 ) {
     val paused by rememberUpdatedState(onPaused)
@@ -1025,7 +1025,7 @@ private fun GameOverlay(
                             )
                             game.rating?.let { Rating(it) }
                         }
-                        // The system by its name, as the screensaver gives it, and the year.
+                        // The system by its name, and the year.
                         Text(
                             listOfNotNull(system.name, game.year).joinToString(" · "),
                             color = Sov.Slate400,

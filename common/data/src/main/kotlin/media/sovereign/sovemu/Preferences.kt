@@ -5,11 +5,6 @@ import media.sovereign.sovemu.core.GameSort
 // The app's own choices, kept in [Settings] beside the sign-in: set from the Account screen and
 // the game list, read by the screens and the player.
 
-/** Minutes without input before the screensaver (5 by default; 0 turns it off). */
-var Settings.screensaverMinutes: Int
-    get() = prefs.getInt("screensaver", 5)
-    set(value) = prefs.edit().putInt("screensaver", value).apply()
-
 /** Background music in the menus (on by default). */
 var Settings.music: Boolean
     get() = prefs.getBoolean("music", true)

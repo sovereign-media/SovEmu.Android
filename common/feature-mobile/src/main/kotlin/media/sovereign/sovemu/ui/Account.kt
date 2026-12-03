@@ -50,7 +50,7 @@ private val READABLE = 560.dp
  * The phone and tablet Account screen, after Sovereign's phone Account: *Account*, a tab row
  * (*Profile*, *Settings*), and a centred column of cards. Profile: who is signed in, with *Sign
  * in a TV*, *Change user or server* and *Sign out*, then the account's facts and this device's.
- * Settings: the app's own settings (music, the screensaver, controllers, display filters).
+ * Settings: the app's own settings (music, controllers, display filters).
  */
 @Composable
 fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Modifier = Modifier) {
@@ -130,12 +130,6 @@ fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Mod
                                 colors = SwitchDefaults.colors(checkedTrackColor = Sov.Accent),
                             )
                         }
-                        SettingRow(
-                            Lucide.Play,
-                            AccountText.SCREENSAVER,
-                            AccountText.SCREENSAVER_HINT,
-                            nav.nextScreensaver,
-                        ) { ValueChip(AccountText.screensaver(nav.screensaver())) }
                         SettingRow(
                             Lucide.Gamepad2,
                             AccountText.CONTROLLERS,

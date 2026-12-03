@@ -64,15 +64,6 @@ class AccountFactsTest {
         )
     }
 
-    @Test
-    fun theScreensaverChoices() {
-        assertEquals(
-            listOf("After 3 minutes", "After 5 minutes", "After 10 minutes", "Off"),
-            listOf(3, 5, 10, 0).map(AccountText::screensaver),
-        )
-        assertEquals("After 1 minute", AccountText.screensaver(1))
-    }
-
     private fun profile(facts: AccountFacts?, failed: Boolean = false) = ProfileFacts.of(
         facts,
         failed,
