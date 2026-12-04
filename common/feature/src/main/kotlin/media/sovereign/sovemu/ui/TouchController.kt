@@ -8,11 +8,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -32,13 +31,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import media.sovereign.sovemu.Controller
 import media.sovereign.sovemu.core.Button
+import media.sovereign.sovemu.core.TouchKey
+import media.sovereign.sovemu.core.TouchLayout
 
 // The touch controller: on-screen buttons for a phone or tablet with nothing else to play with.
 
-/** An on-screen pad: D-pad bottom left, face buttons bottom right, Select/Start centre. */
+/** A face button's size, and the step between two in the cluster. */
+private val FACE = 60.dp
+private val STEP = 68.dp
+
+/**
+ * An on-screen pad with the system's own buttons ([layout]): the D-pad bottom left, the face
+ * buttons bottom right as the console's pad has them, Select, Start and the rest bottom centre,
+ * and the shoulder buttons in the top corners. Drawn in landscape (the player holds it there).
+ */
 @Composable
-internal fun TouchController(controller: Controller, modifier: Modifier) {
-    Box(modifier.padding(24.dp)) {
+internal fun TouchController(controller: Controller, layout: TouchLayout, modifier: Modifier) {
+    Box(modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
         Column(
             Modifier.align(Alignment.BottomStart),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -51,12 +60,15 @@ internal fun TouchController(controller: Controller, modifier: Modifier) {
             }
             Pad("▼", Button.DOWN, controller)
         }
-        Row(
-            Modifier.align(Alignment.BottomCenter),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Pad("Select", Button.SELECT, controller, width = 72.dp, height = 32.dp)
-            Pad("Start", Button.START, controller, width = 72.dp, height = 32.dp)
+        if (layout.meta.isNotEmpty()) {
+            Row(
+                Modifier.align(Alignment.BottomCenter),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                for (k in layout.meta) {
+                    Pad(k.label, k.button, controller, width = 72.dp, height = 32.dp)
+                }
+            }
         }
         // The way out on a phone: opens the in-game menu (as Back does).
         Box(
@@ -64,25 +76,35 @@ internal fun TouchController(controller: Controller, modifier: Modifier) {
                 .background(Color.White.copy(alpha = 0.18f)).clickable { controller.requestMenu() },
             contentAlignment = Alignment.Center,
         ) { LucideIcon(Lucide.Menu, tint = Color.White.copy(alpha = 0.9f)) }
-        Column(
-            Modifier.align(Alignment.BottomEnd),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Box(
+            Modifier.align(Alignment.BottomEnd).size(
+                STEP * (layout.faceCols - 1) + FACE,
+                STEP * (layout.faceRows - 1) + FACE,
+            ),
         ) {
-            Pad("X", Button.X, controller, round = true)
-            Row {
-                Pad("Y", Button.Y, controller, round = true)
-                Box(Modifier.size(56.dp))
-                Pad("A", Button.A, controller, round = true)
+            for (f in layout.face) {
+                Pad(
+                    f.key.label,
+                    f.key.button,
+                    controller,
+                    Modifier.offset(STEP * f.col, STEP * f.row),
+                    round = true,
+                    width = FACE,
+                    height = FACE,
+                )
             }
-            Pad("B", Button.B, controller, round = true)
         }
-        Row(
-            Modifier.align(Alignment.TopStart).fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Pad("L", Button.L, controller, width = 88.dp, height = 40.dp)
-            Pad("R", Button.R, controller, width = 88.dp, height = 40.dp)
-        }
+        Shoulders(layout.left, controller, Modifier.align(Alignment.TopStart))
+        Shoulders(layout.right, controller, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+/** One side's shoulder buttons, top to bottom. */
+@Composable
+private fun Shoulders(keys: List<TouchKey>, controller: Controller, modifier: Modifier) {
+    if (keys.isEmpty()) return
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (k in keys) Pad(k.label, k.button, controller, width = 96.dp, height = 40.dp)
     }
 }
 
@@ -91,13 +113,14 @@ private fun Pad(
     label: String,
     button: Button,
     controller: Controller,
+    modifier: Modifier = Modifier,
     round: Boolean = false,
     width: Dp = 56.dp,
     height: Dp = 56.dp,
 ) {
     var pressed by remember { mutableStateOf(false) }
     Box(
-        Modifier
+        modifier
             .size(width, height)
             .clip(if (round) CircleShape else RoundedCornerShape(10.dp))
             .background(Color.White.copy(alpha = if (pressed) 0.45f else 0.18f))

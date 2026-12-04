@@ -41,6 +41,8 @@ import media.sovereign.sovemu.core.SaveSlot
 import media.sovereign.sovemu.core.SessionInfo
 import media.sovereign.sovemu.core.StartStatus
 import media.sovereign.sovemu.core.SystemSummary
+import media.sovereign.sovemu.core.TouchLayout
+import media.sovereign.sovemu.core.TouchLayouts
 import media.sovereign.sovemu.core.attempt
 import media.sovereign.sovemu.core.newStartId
 import org.webrtc.VideoSink
@@ -137,6 +139,11 @@ class PlayerViewModel @AssistedInject constructor(
     /** Something to say for a moment (the default controls, a save that failed). */
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
+    private val _touchLayout = MutableStateFlow(TouchLayouts.of(system.id, null))
+
+    /** The touch controller's buttons: the system's own, labelled once the server has said. */
+    val touchLayout: StateFlow<TouchLayout> = _touchLayout.asStateFlow()
+
     private val _saveShot = MutableStateFlow<String?>(null)
 
     /**
@@ -168,6 +175,11 @@ class PlayerViewModel @AssistedInject constructor(
             attempt { book.refresh(api::controllerMappings) }
                 .onSuccess { _mappings.value = book.forSystem }
                 .onFailure { e -> _notice.value = "Default controls: ${e.message}" }
+        }
+        viewModelScope.launch {
+            attempt { api.controls(system.id).first }.getOrNull()?.let {
+                _touchLayout.value = TouchLayouts.of(system.id, it.buttons)
+            }
         }
         displayFilters.load()
         viewModelScope.launch {

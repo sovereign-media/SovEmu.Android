@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import media.sovereign.sovemu.core.AUTO_SLOT
@@ -115,23 +119,14 @@ internal fun InGameMenu(
         }
     }
     GameOverlay(game, system, status, network, modifier) {
-        Column(
-            Modifier
-                .align(Alignment.Center)
-                .width(
-                    when (page) {
-                        MenuPage.Main -> 360.dp
-                        MenuPage.Filter -> 720.dp
-                        else -> 480.dp
-                    },
-                )
-                .clip(RoundedCornerShape(16.dp))
-                .background(Sov.Panel)
-                .border(1.dp, Sov.Edge, RoundedCornerShape(16.dp))
-                .focusProperties { onExit = { cancelFocusChange() } }
-                .focusGroup()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        MenuPanel(
+            page,
+            when (page) {
+                MenuPage.Main -> 360.dp
+                MenuPage.Filter -> 720.dp
+                else -> 480.dp
+            },
+            Modifier.align(Alignment.Center),
         ) {
             // The game's badge and title are the overlay's, bottom left: a page names itself.
             val heading = when (page) {
@@ -256,6 +251,36 @@ internal fun InGameMenu(
                 }
             }
         }
+    }
+}
+
+/**
+ * The menu's panel, [width] wide: its pages stacked, holding the focus. A short screen (a phone
+ * held sideways) scrolls it, only as far as the focus needs, from the top of each [page].
+ */
+@Composable
+private fun MenuPanel(
+    page: MenuPage,
+    width: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(page) { scroll.scrollTo(0) }
+    ScrollsMinimally {
+        Column(
+            modifier
+                .width(width)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Sov.Panel)
+                .border(1.dp, Sov.Edge, RoundedCornerShape(16.dp))
+                .focusProperties { onExit = { cancelFocusChange() } }
+                .focusGroup()
+                .verticalScroll(scroll)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            content = content,
+        )
     }
 }
 
