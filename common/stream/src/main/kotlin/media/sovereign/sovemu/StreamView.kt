@@ -7,7 +7,10 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import media.sovereign.sovemu.core.DisplayFilter
 import org.webrtc.EglBase
@@ -30,8 +33,12 @@ import org.webrtc.VideoSink
  * system's display filter ([filter]; sharp pixels by default, each console pixel a solid block
  * rather than a blur).
  */
-class StreamView(context: Context, egl: EglBase.Context) :
-    SurfaceView(context),
+class StreamView(
+    context: Context,
+    egl: EglBase.Context,
+    /** Where [hold] converts the paused picture. */
+    private val convert: CoroutineDispatcher = Dispatchers.Default,
+) : SurfaceView(context),
     VideoSink {
     private val renderer = SurfaceEglRenderer("stream")
     private val drawer = FilterDrawer(filterSource(context))
@@ -71,8 +78,8 @@ class StreamView(context: Context, egl: EglBase.Context) :
                 done.invokeOnCancellation { renderer.removeFrameListener(listener) }
             }
         } ?: return false
-        val frame = HeldFrame.of(bitmap)
-        bitmap.recycle()
+        // Every pixel to Y, U and V: off the main thread, which it held up as the menu opened.
+        val frame = withContext(convert) { HeldFrame.of(bitmap).also { bitmap.recycle() } }
         held?.release()
         held = frame
         return true
@@ -148,7 +155,8 @@ class StreamView(context: Context, egl: EglBase.Context) :
 
     fun release() {
         letGo()
-        renderer.release()
+        // Waits on the GL thread: after the stream's own teardown, never on the main thread.
+        Teardown.run(renderer::release)
     }
 
     internal companion object {

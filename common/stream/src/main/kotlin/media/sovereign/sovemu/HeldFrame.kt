@@ -49,9 +49,12 @@ internal object HeldFrame {
                         b += p and 0xFF
                     }
                 }
-                val (cu, cv) = chroma(r / 4f, g / 4f, b / 4f)
-                u.put(row * out.strideU + col, cu.toByte())
-                v.put(row * out.strideV + col, cv.toByte())
+                // Two ints, not a Pair: boxed, it was one allocation per 2x2 block.
+                val fr = r / 4f
+                val fg = g / 4f
+                val fb = b / 4f
+                u.put(row * out.strideU + col, chromaU(fr, fg, fb).toByte())
+                v.put(row * out.strideV + col, chromaV(fr, fg, fb).toByte())
             }
         }
     }
@@ -61,8 +64,12 @@ internal object HeldFrame {
         (16 + 0.257f * r + 0.504f * g + 0.098f * b).roundToInt().coerceIn(0, 255)
 
     /** BT.601, limited range: 16 to 240, 128 for grey. */
-    fun chroma(r: Float, g: Float, b: Float): Pair<Int, Int> = Pair(
-        (128 - 0.148f * r - 0.291f * g + 0.439f * b).roundToInt().coerceIn(0, 255),
-        (128 + 0.439f * r - 0.368f * g - 0.071f * b).roundToInt().coerceIn(0, 255),
-    )
+    fun chroma(r: Float, g: Float, b: Float): Pair<Int, Int> =
+        Pair(chromaU(r, g, b), chromaV(r, g, b))
+
+    fun chromaU(r: Float, g: Float, b: Float): Int =
+        (128 - 0.148f * r - 0.291f * g + 0.439f * b).roundToInt().coerceIn(0, 255)
+
+    fun chromaV(r: Float, g: Float, b: Float): Int =
+        (128 + 0.439f * r - 0.368f * g - 0.071f * b).roundToInt().coerceIn(0, 255)
 }
