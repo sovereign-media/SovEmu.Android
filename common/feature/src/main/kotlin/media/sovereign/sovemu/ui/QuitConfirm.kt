@@ -55,7 +55,7 @@ fun QuitConfirm(onStay: () -> Unit, onQuit: () -> Unit, modifier: Modifier = Mod
         }
     }
     Box(
-        modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)),
+        modifier.fillMaxSize().background(Sov.DialogScrim),
         contentAlignment = Alignment.Center,
     ) {
         Column(

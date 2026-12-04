@@ -173,8 +173,9 @@ private fun CheatRow(cheat: Cheat, modifier: Modifier, onToggle: () -> Unit) {
     Row(
         modifier
             .height(56.dp)
+            .focusHalo({ focused }, 10.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) Sov.Accent.copy(alpha = 0.45f) else Color.Transparent)
+            .background(if (focused) Sov.FocusFill else Color.Transparent)
             .clickable(interactionSource = source, indication = null, onClick = onToggle)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -202,23 +203,11 @@ private fun CheatRow(cheat: Cheat, modifier: Modifier, onToggle: () -> Unit) {
                 )
             }
         }
-        Switch(cheat.enabled)
+        SovSwitch(cheat.enabled)
     }
 }
 
-/** A switch's look (the row is what takes the press). */
-@Composable
-private fun Switch(on: Boolean) = Box(
-    Modifier.size(
-        44.dp,
-        24.dp,
-    ).clip(
-        CircleShape,
-    ).background(if (on) Sov.Accent else Color.White.copy(alpha = 0.15f)).padding(3.dp),
-    contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-) { Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White)) }
-
-/** A small focusable icon button beside a row. */
+/** A small focusable icon button beside a row (Delete): red once focused, as a warning. */
 @Composable
 private fun IconAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -228,8 +217,10 @@ private fun IconAction(
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Box(
-        Modifier.size(44.dp).clip(CircleShape)
-            .background(if (focused) Color(0x55EF4444) else Color.White.copy(alpha = 0.06f))
+        Modifier.size(44.dp)
+            .focusHalo({ focused }, 22.dp)
+            .clip(CircleShape)
+            .background(if (focused) Sov.FocusFill else Color.White.copy(alpha = 0.06f))
             .clickable(
                 interactionSource = source,
                 indication = null,
@@ -237,5 +228,5 @@ private fun IconAction(
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,
-    ) { LucideIcon(icon, tint = if (focused) Color.White else Sov.Slate400, size = 18.dp) }
+    ) { LucideIcon(icon, tint = if (focused) Sov.Red400 else Sov.Slate400, size = 18.dp) }
 }

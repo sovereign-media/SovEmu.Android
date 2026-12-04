@@ -46,7 +46,7 @@ private val RecessFill = Color(0xFF12151C)
 private val KeyTop = Color(0xFF5A647B)
 private val KeyBottom = Color(0xFF3A4255)
 private val StickCap = Color(0xFF2A303D)
-private val LitFill = Color(0xFF4169E1)
+private val LitFill = Sov.Accent
 
 /** The four D-pad keys, on a system's pad (RetroPad names) or a controller's (input names). */
 private val DPAD = setOf("UP", "DOWN", "LEFT", "RIGHT", "up", "down", "left", "right")
@@ -86,7 +86,7 @@ fun PadDiagram(layout: PadLayout, lit: Set<String>, modifier: Modifier = Modifie
     Column(modifier) {
         Text(
             layout.name,
-            color = Color(0xFF8B93A7),
+            color = Sov.Muted,
             fontSize = 12.sp,
             modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
         )

@@ -172,7 +172,7 @@ fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Mod
                             .focusProperties { up = selectedTab }
                             .focusRequester(firstSetting)
                             .remembersFocus(memory, MUSIC),
-                    ) { Switch(nav.music()) }
+                    ) { SovSwitch(nav.music()) }
                     SettingRow(
                         Lucide.Gamepad2,
                         AccountText.CONTROLLERS,
@@ -271,8 +271,8 @@ private fun IdentityButton(
             .height(40.dp)
             .focusHalo({ focused }, 20.dp)
             .clip(CircleShape)
-            .background(if (focused) Color.White.copy(alpha = 0.1f) else Color.Transparent)
-            .border(1.dp, if (danger) Sov.Red700 else Color.White.copy(alpha = 0.15f), CircleShape)
+            .background(if (focused) Sov.FocusFill else Color.Transparent)
+            .border(1.dp, if (danger) Sov.Red700 else Sov.Hairline, CircleShape)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -292,8 +292,8 @@ private fun IdentityButton(
 
 /** A panel in the dock's language: its fill and edge, rounded. */
 private fun Modifier.panel(): Modifier = clip(RoundedCornerShape(28.dp))
-    .background(Sov.Surface.copy(alpha = 0.9f))
-    .border(2.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(28.dp))
+    .background(Sov.Glass)
+    .border(1.dp, Sov.Hairline, RoundedCornerShape(24.dp))
 
 /** The Profile tab's panel: Account and This device, rows read but never focused. */
 @Composable
@@ -400,7 +400,7 @@ private fun SettingRow(
             .height(64.dp)
             .focusHalo({ focused }, 20.dp)
             .clip(shape)
-            .background(if (focused) Color.White.copy(alpha = 0.1f) else Color.Transparent)
+            .background(if (focused) Sov.FocusFill else Color.Transparent)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -421,20 +421,6 @@ private fun SettingRow(
     }
 }
 
-/** An on/off switch's look (the row is what is pressed). */
-@Composable
-private fun Switch(on: Boolean) = Box(
-    Modifier
-        .width(44.dp)
-        .height(24.dp)
-        .clip(CircleShape)
-        .background(if (on) Sov.Accent else Sov.Edge)
-        .padding(3.dp),
-    contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-) {
-    Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White))
-}
-
 /** A setting's value, in a quiet pill: pressing the row moves it on. */
 @Composable
 private fun ValueChip(value: String) = Text(
@@ -444,7 +430,7 @@ private fun ValueChip(value: String) = Text(
     fontWeight = FontWeight.Medium,
     modifier = Modifier
         .clip(CircleShape)
-        .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+        .border(1.dp, Sov.Hairline, CircleShape)
         .padding(horizontal = 14.dp, vertical = 6.dp),
 )
 

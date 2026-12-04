@@ -473,8 +473,8 @@ fun PlayerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(24.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color.Black.copy(alpha = 0.8f))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Sov.Overlay)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
@@ -482,7 +482,7 @@ fun PlayerScreen(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.7f))
+                    .background(Sov.DialogScrim)
                     .safeDrawingPadding(),
                 contentAlignment = Alignment.Center,
             ) {
@@ -574,7 +574,7 @@ private fun ConnectAController(modifier: Modifier = Modifier) {
     Row(
         modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.Black.copy(alpha = 0.85f))
+            .background(Sov.Overlay)
             .padding(horizontal = 24.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),

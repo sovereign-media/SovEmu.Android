@@ -286,7 +286,7 @@ private fun ValueChip(value: String) = Text(
     fontWeight = FontWeight.Medium,
     modifier = Modifier
         .clip(CircleShape)
-        .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+        .border(1.dp, Sov.Hairline, CircleShape)
         .padding(horizontal = 12.dp, vertical = 5.dp),
 )
 

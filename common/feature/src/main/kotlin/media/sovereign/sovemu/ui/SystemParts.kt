@@ -214,7 +214,7 @@ fun CoverCard(
                             .padding(8.dp)
                             .height(24.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.7f))
+                            .background(Sov.Badge)
                             .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -235,7 +235,7 @@ fun CoverCard(
                             .padding(8.dp)
                             .size(24.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.7f)),
+                            .background(Sov.Badge),
                         contentAlignment = Alignment.Center,
                     ) {
                         LucideIcon(Lucide.CircleCheck, size = 16.dp)
@@ -449,7 +449,7 @@ fun GamePanel(
                 "Not played yet"
             }
             Column(Modifier.padding(top = 4.dp)) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.1f)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Sov.Hairline))
                 Text(
                     "$history · ${g.path} · ${formatSize(g.size)}",
                     color = Sov.Slate500,
@@ -558,7 +558,7 @@ private fun SaveThumb(s: SaveSlot, onClick: () -> Unit) {
                 .focusHalo({ focused }, 6.dp)
                 .clip(shape)
                 .background(Color.Black)
-                .borderIf(!focused, 1.dp, Color.White.copy(alpha = 0.1f), shape),
+                .borderIf(!focused, 1.dp, Sov.Hairline, shape),
             contentAlignment = Alignment.Center,
         ) {
             s.screenshotUrl?.let { Screenshot(it, s.screenshotAspect, Modifier.fillMaxSize()) }
@@ -611,7 +611,7 @@ fun FilterDrawer(
         runCatching { first.requestFocus() }
     }
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA))
+        Modifier.fillMaxSize().background(Sov.Scrim)
             .clickable(remember { MutableInteractionSource() }, null, onClick = onClose)
             .onPreviewKeyEvent { e ->
                 if (
@@ -631,8 +631,8 @@ fun FilterDrawer(
                 .fillMaxHeight()
                 .widthIn(max = 384.dp)
                 .fillMaxWidth()
-                .background(Sov.Surface.copy(alpha = 0.97f))
-                .border(1.dp, Color.White.copy(alpha = 0.1f))
+                .background(Sov.Sheet)
+                .border(1.dp, Sov.Hairline)
                 .clickable(remember { MutableInteractionSource() }, null) {}
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup(),
@@ -664,8 +664,12 @@ fun FilterDrawer(
                     )
                 }
                 Box(Modifier.weight(1f))
+                // For touch: Back closes the drawer, so the D-pad never stops on it (as the
+                // collections drawer's).
                 Box(
-                    Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClose),
+                    Modifier.focusProperties {
+                        canFocus = false
+                    }.size(36.dp).clip(CircleShape).clickable(onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) { LucideIcon(Lucide.X, tint = Sov.Slate400) }
             }
@@ -674,7 +678,7 @@ fun FilterDrawer(
                     .padding(horizontal = 20.dp)
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Color.White.copy(alpha = 0.1f)),
+                    .background(Sov.Hairline),
             )
             ScrollsMinimally {
                 Column(
@@ -762,23 +766,20 @@ fun FilterDrawer(
                     Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(Color.White.copy(alpha = 0.1f)),
+                        .background(Sov.Hairline),
                 )
-                Row(
-                    Modifier
-                        .padding(20.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            onFilters(GameFilters())
-                            onQuery("")
-                        }
-                        .padding(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    LucideIcon(Lucide.X, tint = Sov.Slate400, size = 16.dp)
-                    Text("Clear search and filters", color = Sov.Slate400, fontSize = 14.sp)
-                }
+                // A button like any other: the halo when focused, not the platform's ripple.
+                SovButton(
+                    "Clear search and filters",
+                    {
+                        onFilters(GameFilters())
+                        onQuery("")
+                    },
+                    Modifier.padding(17.dp),
+                    variant = Variant.Ghost,
+                    icon = Lucide.X,
+                    large = false,
+                )
             }
         }
     }
@@ -827,7 +828,7 @@ fun JumpStrip(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Sov.Surface.copy(alpha = 0.5f))
+            .background(Sov.Scrim)
             .clickable(remember { MutableInteractionSource() }, null, onClick = onCancel),
         contentAlignment = Alignment.Center,
     ) {
@@ -858,8 +859,8 @@ fun JumpStrip(
                 }
                 .focusable()
                 .clip(CircleShape)
-                .background(Sov.Surface.copy(alpha = 0.95f))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), CircleShape)
+                .background(Sov.Glass)
+                .border(1.dp, Sov.Hairline, CircleShape)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -89,7 +89,7 @@ fun CustomHeadersScreen(
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
             )
-            Text(CustomHeadersText.HINT, color = Sov.Muted, fontSize = 14.sp)
+            Text(CustomHeadersText.HINT, color = Sov.Slate400, fontSize = 14.sp)
             val row = editing
             if (row == null) {
                 headers.forEachIndexed { i, header ->

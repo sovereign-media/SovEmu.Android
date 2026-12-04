@@ -273,8 +273,9 @@ private fun SlotItem(row: SlotRow, modifier: Modifier = Modifier, onClick: () ->
             .fillMaxWidth()
             .height(72.dp)
             .graphicsLayer { alpha = if (row.enabled) 1f else 0.4f }
+            .focusHalo({ focused }, 10.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) Sov.Accent.copy(alpha = 0.45f) else Color.Transparent)
+            .background(if (focused) Sov.FocusFill else Color.Transparent)
             .clickable(
                 interactionSource = source,
                 indication = null,
@@ -292,7 +293,7 @@ private fun SlotItem(row: SlotRow, modifier: Modifier = Modifier, onClick: () ->
                 .aspectRatio(shotAspect(row.save?.screenshotAspect))
                 .clip(RoundedCornerShape(6.dp))
                 .background(Color.Black)
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(6.dp)),
+                .border(1.dp, Sov.Hairline, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center,
         ) {
             row.save?.let { save ->
@@ -331,8 +332,9 @@ internal fun MenuItem(
         modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
+            .focusHalo({ focused }, 10.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) Sov.Accent.copy(alpha = 0.45f) else Color.Transparent)
+            .background(if (focused) Sov.FocusFill else Color.Transparent)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

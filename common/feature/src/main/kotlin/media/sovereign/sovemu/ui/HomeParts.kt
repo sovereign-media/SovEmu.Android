@@ -186,7 +186,7 @@ fun SystemCard(s: SystemSummary, memory: FocusMemory, onOpen: () -> Unit) {
             Box(
                 Modifier.fillMaxSize().background(
                     brush,
-                ).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp)),
+                ).border(1.dp, Sov.Hairline, RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 val photo = s.photoUrl
@@ -225,7 +225,7 @@ fun SystemCard(s: SystemSummary, memory: FocusMemory, onOpen: () -> Unit) {
                             Alignment.BottomEnd,
                         ).padding(12.dp, 8.dp).clip(RoundedCornerShape(4.dp))
                             .background(
-                                Color.Black.copy(alpha = 0.6f),
+                                Sov.Badge,
                             ).padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }

@@ -247,8 +247,8 @@ private fun NetworkChip(label: String, modifier: Modifier = Modifier) {
         fontWeight = FontWeight.SemiBold,
         modifier = modifier
             .clip(shape)
-            .background(Color.Black.copy(alpha = 0.6f))
-            .border(1.dp, Color.White.copy(alpha = 0.2f), shape)
+            .background(Sov.Badge)
+            .border(1.dp, Sov.Hairline, shape)
             .padding(horizontal = 16.dp, vertical = 6.dp),
     )
 }

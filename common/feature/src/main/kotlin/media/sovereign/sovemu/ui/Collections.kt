@@ -85,15 +85,15 @@ fun CollectionsDrawer(
     }
 
     Box(
-        modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA))
+        modifier.fillMaxSize().background(Sov.Scrim)
             .clickable(remember { MutableInteractionSource() }, null, onClick = onClose),
         contentAlignment = Alignment.CenterEnd,
     ) {
         Column(
             Modifier.fillMaxHeight().widthIn(
                 max = 384.dp,
-            ).fillMaxWidth().background(Sov.Surface.copy(alpha = 0.97f))
-                .border(1.dp, Color.White.copy(alpha = 0.1f)).clickable(
+            ).fillMaxWidth().background(Sov.Sheet)
+                .border(1.dp, Sov.Hairline).clickable(
                     remember {
                         MutableInteractionSource()
                     },
@@ -130,7 +130,7 @@ fun CollectionsDrawer(
             Box(
                 Modifier.padding(
                     horizontal = 20.dp,
-                ).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.1f)),
+                ).fillMaxWidth().height(1.dp).background(Sov.Hairline),
             )
             ScrollsMinimally {
                 Column(

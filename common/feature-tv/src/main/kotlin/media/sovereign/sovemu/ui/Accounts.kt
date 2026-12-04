@@ -183,7 +183,7 @@ private fun AccountTile(
                         Modifier.border(2.dp, Sov.Edge, CircleShape)
                     } else {
                         Modifier.background(
-                            Brush.linearGradient(listOf(Sov.Accent, Color(0xFF1E3A8A))),
+                            Brush.linearGradient(listOf(Sov.Accent, Sov.Blue900)),
                         )
                     },
                 ),
@@ -246,7 +246,7 @@ fun ChooseServerScreen(
             )
             Text(
                 KnownServers.hint(LocalClientKind.current),
-                color = Sov.Muted,
+                color = Sov.Slate400,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
             )
@@ -332,7 +332,7 @@ private fun RemoveServerConfirm(server: KnownServer, onCancel: () -> Unit, onRem
     LaunchedEffect(cancel) { runCatching { cancel.requestFocus() } }
     BackHandler(onBack = onCancel)
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)),
+        Modifier.fillMaxSize().background(Sov.Scrim),
         contentAlignment = Alignment.Center,
     ) {
         Column(

@@ -369,7 +369,7 @@ private fun Header(
                 Row(
                     Modifier
                         .clip(CircleShape)
-                        .background(Color(0x33F59E0B))
+                        .background(Sov.Amber500.copy(alpha = 0.2f))
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

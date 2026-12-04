@@ -122,13 +122,10 @@ private fun Field(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 40.dp)
+                    .focusHalo({ focused }, 8.dp)
                     .clip(shape)
-                    .background(Color.White.copy(alpha = if (focused) 0.1f else 0.05f))
-                    .border(
-                        if (focused) 2.dp else 1.dp,
-                        Color.White.copy(alpha = if (focused) 0.6f else 0.15f),
-                        shape,
-                    )
+                    .background(if (focused) Sov.FocusFill else Color.White.copy(alpha = 0.05f))
+                    .border(1.dp, Sov.Hairline, shape)
                     .clickable(
                         interactionSource = source,
                         indication = null,

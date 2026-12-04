@@ -134,7 +134,7 @@ fun LoginScreen(
     Box(
         modifier.fillMaxSize()
             .background(
-                Brush.verticalGradient(listOf(Color(0xFF1E2A4A), Sov.Surface), endY = 1100f),
+                Brush.verticalGradient(listOf(Sov.Backdrop, Sov.Surface), endY = 1100f),
             )
             .safeDrawingPadding()
             .imePadding()
@@ -154,7 +154,7 @@ fun LoginScreen(
                     Brand(size = 30)
                     Text(
                         if (addUser) LaunchText.ADD_A_USER else "Sign in to play.",
-                        color = Sov.Muted,
+                        color = Sov.Slate400,
                         fontSize = 14.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -236,18 +236,7 @@ fun LoginScreen(
             }
             if (shown(null)) {
                 error?.let {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0x26EF4444))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        LucideIcon(Lucide.CircleAlert, tint = Sov.Red300, size = 16.dp)
-                        Text(it, color = Sov.Red300, fontSize = 14.sp)
-                    }
+                    ErrorLine(it)
                 }
                 SovButton(
                     when {
@@ -346,7 +335,7 @@ fun PairingScreen(
     Box(
         modifier.fillMaxSize()
             .background(
-                Brush.verticalGradient(listOf(Color(0xFF1E2A4A), Sov.Surface), endY = 1100f),
+                Brush.verticalGradient(listOf(Sov.Backdrop, Sov.Surface), endY = 1100f),
             )
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState()),
@@ -367,22 +356,9 @@ fun PairingScreen(
                 fontWeight = FontWeight.SemiBold,
             )
             when (state) {
-                PairingUi.Asking -> Text(PairingText.ASKING, color = Sov.Muted, fontSize = 16.sp)
-
+                PairingUi.Asking -> Text(PairingText.ASKING, color = Sov.Slate400, fontSize = 16.sp)
                 is PairingUi.Showing -> PairingCode(state)
-
-                is PairingUi.Failed -> Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0x26EF4444))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LucideIcon(Lucide.CircleAlert, tint = Sov.Red300, size = 16.dp)
-                    Text(state.message, color = Sov.Red300, fontSize = 14.sp)
-                }
+                is PairingUi.Failed -> ErrorLine(state.message)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state is PairingUi.Failed) {
@@ -464,7 +440,7 @@ private fun PairingCode(state: PairingUi.Showing) {
             Text(
                 (if (state.trouble) PairingText.TROUBLE else PairingText.WAITING) + " · " +
                     PairingText.expiresIn(secondsLeft),
-                color = if (state.trouble) Sov.Amber200 else Sov.Muted,
+                color = if (state.trouble) Sov.Amber200 else Sov.Slate400,
                 fontSize = 14.sp,
             )
         }
