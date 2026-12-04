@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -120,7 +121,11 @@ fun NavFrame(
         // A screen under the dock dims its own column with its scrim.
         if (!underNav) NavGutterScrim(dimmer, Modifier.fillMaxHeight().width(DOCK))
         NavScrim(dimmer, Modifier.statusBarsPadding().padding(16.dp)) {
-            Brand(Modifier.clickable(onClick = nav.home).onGloballyPositioned(brand::brand))
+            // For touch: the dock's Home is the D-pad's, so the wordmark never takes the focus.
+            Brand(
+                Modifier.focusProperties { canFocus = false }.clickable(onClick = nav.home)
+                    .onGloballyPositioned(brand::brand),
+            )
         }
         NavScrim(dimmer, Modifier.align(Alignment.CenterStart).padding(start = 10.dp)) {
             Dock(section, nav, user, systems, dockFocus, Modifier)
@@ -147,8 +152,8 @@ private fun Dock(
         modifier
             .onFocusChanged { open = it.hasFocus }
             .clip(RoundedCornerShape(24.dp))
-            .background(Sov.Surface.copy(alpha = 0.9f))
-            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(24.dp))
+            .background(Sov.Glass)
+            .border(1.dp, Sov.Hairline, RoundedCornerShape(24.dp))
             .padding(2.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -185,7 +190,7 @@ private fun Dock(
             Modifier
                 .animatedWidth(width, 9.dp)
                 .padding(horizontal = 8.dp, vertical = 4.dp)
-                .background(Color.White.copy(alpha = 0.1f)),
+                .background(Sov.Hairline),
         )
         // Always there, user or not: the Account screen holds Sign out, the way to another
         // server, so it must not wait for this one to answer.
@@ -224,7 +229,7 @@ private fun DockEntry(
             .background(
                 when {
                     current -> Sov.Accent
-                    focused -> Color.White.copy(alpha = 0.1f)
+                    focused -> Sov.FocusFill
                     else -> Color.Transparent
                 },
             )

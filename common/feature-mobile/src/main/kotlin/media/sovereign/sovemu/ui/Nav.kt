@@ -160,8 +160,8 @@ private fun Dock(
         modifier
             .onFocusChanged { open = it.hasFocus }
             .clip(RoundedCornerShape(24.dp))
-            .background(Sov.Surface.copy(alpha = 0.9f))
-            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(24.dp))
+            .background(Sov.Glass)
+            .border(1.dp, Sov.Hairline, RoundedCornerShape(24.dp))
             .padding(2.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -188,7 +188,7 @@ private fun Dock(
             Modifier
                 .animatedWidth(width, 9.dp)
                 .padding(horizontal = 8.dp, vertical = 4.dp)
-                .background(Color.White.copy(alpha = 0.1f)),
+                .background(Sov.Hairline),
         )
         // Always there, user or not: the Account screen holds Sign out, the way to another
         // server, so it must not wait for this one to answer.
@@ -225,7 +225,7 @@ private fun DockEntry(
             .background(
                 when {
                     current -> Sov.Accent
-                    focused -> Color.White.copy(alpha = 0.1f)
+                    focused -> Sov.FocusFill
                     else -> Color.Transparent
                 },
             )
@@ -274,7 +274,7 @@ private fun TabBar(
     Row(
         modifier
             .fillMaxWidth()
-            .background(Sov.Surface.copy(alpha = 0.95f))
+            .background(Sov.Glass)
             .navigationBarsPadding()
             .height(56.dp)
             .padding(4.dp),

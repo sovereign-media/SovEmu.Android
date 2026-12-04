@@ -348,7 +348,7 @@ private fun Hero(
     }
     if (n == 0) {
         Box(
-            box.background(Brush.radialGradient(listOf(Color(0xFF1E2A4A), Sov.Surface))),
+            box.background(Brush.radialGradient(listOf(Sov.Backdrop, Sov.Surface))),
             contentAlignment = Alignment.Center,
         ) {
             Column(

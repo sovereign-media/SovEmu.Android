@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -34,7 +33,7 @@ fun LaunchBackdrop(
     Box(
         modifier.fillMaxSize()
             .background(
-                Brush.verticalGradient(listOf(Color(0xFF1E2A4A), Sov.Surface), endY = 1100f),
+                Brush.verticalGradient(listOf(Sov.Backdrop, Sov.Surface), endY = 1100f),
             )
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState()),
@@ -55,7 +54,7 @@ fun ErrorLine(message: String, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(Color(0x26EF4444))
+            .background(Sov.ErrorFill)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

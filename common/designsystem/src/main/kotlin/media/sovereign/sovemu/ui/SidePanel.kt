@@ -83,7 +83,7 @@ fun <T : Any> SidePanel(
     }
     AnimatedVisibility(item != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
         Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = SCRIM_ALPHA)).clickable(
+            Modifier.fillMaxSize().background(Sov.Scrim).clickable(
                 remember {
                     MutableInteractionSource()
                 },
@@ -102,8 +102,8 @@ fun <T : Any> SidePanel(
             val shown = (item ?: last[0] as T?) ?: return@AnimatedVisibility
             Column(
                 Modifier.fillMaxHeight().widthIn(max = 448.dp).fillMaxWidth()
-                    .background(Sov.Surface.copy(alpha = 0.96f))
-                    .border(1.dp, Color.White.copy(alpha = 0.1f))
+                    .background(Sov.Sheet)
+                    .border(1.dp, Sov.Hairline)
                     .clickable(remember { MutableInteractionSource() }, null) {}
                     .onFocusChanged { inside = it.hasFocus }
                     // Traps the focus only while open: sliding out, it must let the focus go

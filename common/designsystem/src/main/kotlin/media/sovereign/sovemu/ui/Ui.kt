@@ -74,8 +74,44 @@ object Sov {
     val Slate950 = Color(0xFF020617)
     val Red300 = Color(0xFFFCA5A5)
     val Red400 = Color(0xFFF87171)
+    val Red500 = Color(0xFFEF4444)
     val Red700 = Color(0xFFB91C1C)
     val Amber200 = Color(0xFFFDE68A)
+    val Amber500 = Color(0xFFF59E0B)
+    val Blue900 = Color(0xFF1E3A8A)
+
+    // The roles: one value each, so a screen never picks its own grey or alpha. Muted text is
+    // Slate400 (the web's most used); Muted stays for drawings, not text.
+
+    /** The top of the signed-out screens' gradient, and of the empty hero's glow. */
+    val Backdrop = Color(0xFF1E2A4A)
+
+    /** Thin borders and dividers on the dark ground; [Edge] is the opaque one, for dialogs. */
+    val Hairline = Color.White.copy(alpha = 0.1f)
+
+    /** A focused control's or row's fill, under its [focusHalo]. */
+    val FocusFill = Color.White.copy(alpha = 0.1f)
+
+    /** Bars and panels the page shows through: the dock, the tab bar, the Account panels. */
+    val Glass = Surface.copy(alpha = 0.9f)
+
+    /** Side panels and drawers over the page. */
+    val Sheet = Surface.copy(alpha = 0.96f)
+
+    /** Behind a sheet or a drawer, the page still showing. */
+    val Scrim = Color.Black.copy(alpha = SCRIM_ALPHA)
+
+    /** Behind a question (Quit, no controller) or a full-screen page over a game. */
+    val DialogScrim = Color.Black.copy(alpha = 0.7f)
+
+    /** A black chip over a game or artwork: a toast, a notice, the track playing. */
+    val Overlay = Color.Black.copy(alpha = 0.85f)
+
+    /** A small label over artwork or a game: a disc count, a chip in a corner. */
+    val Badge = Color.Black.copy(alpha = 0.7f)
+
+    /** A failure's box, behind its [Red300] text. */
+    val ErrorFill = Red500.copy(alpha = 0.15f)
 }
 
 /** Lucide's play, filled (`fill-current` on the web's Play buttons). */
@@ -229,7 +265,7 @@ fun SovButton(
         Variant.Outline -> Color.Transparent to Sov.Slate200
 
         Variant.Ghost ->
-            (if (focused) Color.White.copy(alpha = 0.1f) else Color.Transparent) to Sov.Slate400
+            (if (focused) Sov.FocusFill else Color.Transparent) to Sov.Slate400
 
         Variant.Light -> Color.White to Sov.Slate950
 
@@ -269,14 +305,25 @@ fun SovButton(
     }
 }
 
+/** A switch's look, on or off: the row it sits in takes the press (and the focus). */
+@Composable
+fun SovSwitch(on: Boolean, modifier: Modifier = Modifier) = Box(
+    modifier
+        .size(width = 44.dp, height = 24.dp)
+        .clip(CircleShape)
+        .background(if (on) Sov.Accent else Sov.Edge)
+        .padding(3.dp),
+    contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+) { Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White)) }
+
 /** A capsule toolbar of chips (the web's TabStrip). */
 @Composable
 fun ChipStrip(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
         modifier
             .clip(CircleShape)
-            .background(Sov.Surface.copy(alpha = 0.9f))
-            .border(1.dp, Color.White.copy(alpha = 0.1f), CircleShape)
+            .background(Sov.Glass)
+            .border(1.dp, Sov.Hairline, CircleShape)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -290,7 +337,7 @@ fun ChipDivider(modifier: Modifier = Modifier) = Box(
         .padding(horizontal = 4.dp)
         .width(1.dp)
         .height(20.dp)
-        .background(Color.White.copy(alpha = 0.1f)),
+        .background(Sov.Hairline),
 )
 
 /** A chip: quiet at rest, filled when its action is in effect ([on]). */
@@ -307,7 +354,7 @@ fun Chip(
     val focused by source.collectIsFocusedAsState()
     val bg = when {
         on -> Color.White.copy(alpha = 0.15f)
-        focused -> Color.White.copy(alpha = 0.1f)
+        focused -> Sov.FocusFill
         else -> Color.Transparent
     }
     val fg = if (on || focused) Color.White else Sov.Slate400
@@ -357,11 +404,11 @@ fun Toggle(
             .background(
                 when {
                     on -> Sov.Accent
-                    focused -> Color.White.copy(alpha = 0.1f)
+                    focused -> Sov.FocusFill
                     else -> Color.Transparent
                 },
             )
-            .borderIf(!on, 1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+            .borderIf(!on, 1.dp, Sov.Hairline, CircleShape)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

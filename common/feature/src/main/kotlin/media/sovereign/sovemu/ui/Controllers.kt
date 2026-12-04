@@ -123,7 +123,7 @@ fun ControllerSettings(
             // Another system chosen on the bindings page: its mappings load in place.
             Text(
                 state.error ?: "Loading ${systemName(systems, state.system)}…",
-                color = if (state.error != null) Sov.Amber200 else Sov.Slate300,
+                color = if (state.error != null) Sov.Red300 else Sov.Slate300,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
         } else {
@@ -187,13 +187,13 @@ private fun ColumnScope.DeviceList(
     }
     Text(
         "Any paired controller appears here.",
-        color = Sov.Muted,
+        color = Sov.Slate400,
         fontSize = 13.sp,
         lineHeight = 19.sp,
         modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
     )
     state.error?.let {
-        Text(it, color = Sov.Amber200, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+        Text(it, color = Sov.Red300, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
     }
     ScrollsMinimally {
         Column(
@@ -212,8 +212,8 @@ private fun ColumnScope.DeviceList(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Sov.Surface.copy(alpha = 0.6f))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                        .background(Sov.Glass)
+                        .border(1.dp, Sov.Hairline, RoundedCornerShape(12.dp))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -394,7 +394,12 @@ internal fun LatencyPanel(state: LatencyUi) {
             }
         }
         if (state != LatencyUi.NoAnalog) {
-            Text(LatencyCheck.help(client), color = Sov.Muted, fontSize = 12.sp, lineHeight = 17.sp)
+            Text(
+                LatencyCheck.help(client),
+                color = Sov.Slate400,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+            )
         }
     }
 }
@@ -714,7 +719,7 @@ private fun RowScope.DiagramPanel(content: @Composable () -> Unit) = Box(
         .weight(1f)
         .fillMaxHeight()
         .clip(RoundedCornerShape(12.dp))
-        .background(Sov.Surface.copy(alpha = 0.6f)),
+        .background(Sov.Glass),
 ) { content() }
 
 @Composable
@@ -723,7 +728,7 @@ private fun ColumnScope.DiagramPanel(content: @Composable () -> Unit) = Box(
         .weight(1f)
         .fillMaxWidth()
         .clip(RoundedCornerShape(12.dp))
-        .background(Sov.Surface.copy(alpha = 0.6f)),
+        .background(Sov.Glass),
 ) { content() }
 
 /** A key cap: how an input or a console button is shown (accent while it is being bound). */
@@ -765,20 +770,17 @@ private fun BindingRow(
         modifier
             .fillMaxWidth()
             .height(48.dp)
+            // Waiting for an input is its own state (accent, edged); focus is the halo's.
+            .focusHalo({ focused && !capturing }, 10.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(
                 when {
                     capturing -> Sov.Accent.copy(alpha = 0.35f)
-                    focused -> Sov.Accent.copy(alpha = 0.22f)
+                    focused -> Sov.FocusFill
                     else -> Color.Transparent
                 },
             )
-            .borderIf(
-                focused || capturing,
-                2.dp,
-                if (capturing) Sov.Accent else Color.White.copy(alpha = 0.6f),
-                RoundedCornerShape(10.dp),
-            )
+            .borderIf(capturing, 2.dp, Sov.Accent, RoundedCornerShape(10.dp))
             .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
