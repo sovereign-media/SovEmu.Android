@@ -47,7 +47,7 @@ fun PhoneTextField(
         shape = RoundedCornerShape(8.dp),
         visualTransformation =
             if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        textStyle = if (mono) TextStyle(fontFamily = FontFamily.Monospace) else TextStyle.Default,
+        textStyle = TextStyle(fontFamily = if (mono) FontFamily.Monospace else Roboto),
         keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = action),
         keyboardActions = KeyboardActions(onAny = {
             onAction()
