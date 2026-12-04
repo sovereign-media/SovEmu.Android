@@ -638,10 +638,13 @@ class Stream(
     private fun controlOpen() = !closed.get() && controlState == ChannelState.OPEN
 
     private fun sendText(json: String) {
+        // Closed, the channel is on its way to being disposed (on another thread).
+        if (closed.get()) return
         control.send(DataChannel.Buffer(ByteBuffer.wrap(json.toByteArray(Charsets.UTF_8)), false))
     }
 
     private fun send(bytes: ByteArray) {
+        if (closed.get()) return
         channel.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), true))
     }
 
@@ -649,25 +652,30 @@ class Stream(
 
     /**
      * Ends the stream. Safe to call more than once (Quit closes it, then leaving the player
-     * does): closing or disposing a PeerConnection twice crashes in native code.
+     * does): closing or disposing a PeerConnection twice crashes in native code. Returns at
+     * once: the stream is [closed] from here (nothing more is sent), and its native parts are
+     * let go of on the [Teardown] thread, in this order.
      */
     fun close() {
         if (!closed.compareAndSet(false, true)) return
         if (WebRtc.onDecoder === decoderListener) WebRtc.onDecoder = null
         if (WebRtc.onFrameEntered === frameEntered) WebRtc.onFrameEntered = null
-        frameDump?.close()
-        // The pump sends on the channel from another thread: it must have stopped before the
-        // channel goes (sending on a disposed one crashes in native code). One loop is ~4 ms.
-        runBlocking { pump?.cancelAndJoin() }
-        pumpThread.close()
         scope.cancel()
-        for (c in listOf(channel, control)) {
-            c.unregisterObserver()
-            c.close()
-            c.dispose()
+        Teardown.run {
+            frameDump?.close()
+            // The pump sends on the channel from another thread: it must have stopped before
+            // the channel goes (sending on a disposed one crashes in native code). One loop is
+            // ~4 ms.
+            runBlocking { pump?.cancelAndJoin() }
+            pumpThread.close()
+            for (c in listOf(channel, control)) {
+                c.unregisterObserver()
+                c.close()
+                c.dispose()
+            }
+            pc.close()
+            pc.dispose()
         }
-        pc.close()
-        pc.dispose()
     }
 
     private fun now32(): Long = System.nanoTime() / 1_000_000 and 0xffff_ffffL
