@@ -134,7 +134,7 @@ fun TvTextField(
     val style = TextStyle(
         color = Sov.Slate100,
         fontSize = 15.sp,
-        fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+        fontFamily = if (mono) FontFamily.Monospace else Roboto,
     )
     val shape = RoundedCornerShape(8.dp)
     if (typing && appKeyboard == null) {

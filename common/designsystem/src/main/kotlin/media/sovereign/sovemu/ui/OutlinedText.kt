@@ -31,11 +31,14 @@ fun OutlinedText(
     width: Dp = 3.dp,
 ) {
     val px = with(LocalDensity.current) { width.toPx() }
-    val stroke = remember(style, px) {
-        style.copy(drawStyle = Stroke(width = px, join = StrokeJoin.Round))
+    // On the theme's style, so a caller's TextStyle(fontSize = …) keeps the app's typeface.
+    val base = LocalTextStyle.current
+    val merged = remember(base, style) { base.merge(style) }
+    val stroke = remember(merged, px) {
+        merged.copy(drawStyle = Stroke(width = px, join = StrokeJoin.Round))
     }
     Box(modifier) {
         Text(text, color = outline, style = stroke, maxLines = maxLines, overflow = overflow)
-        Text(text, color = color, style = style, maxLines = maxLines, overflow = overflow)
+        Text(text, color = color, style = merged, maxLines = maxLines, overflow = overflow)
     }
 }
