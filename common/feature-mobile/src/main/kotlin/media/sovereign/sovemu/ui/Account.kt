@@ -60,8 +60,7 @@ fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Mod
         Text(
             AccountText.TITLE,
             color = Color.White,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
+            style = SovType.ScreenTitleCompact,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).then(
                 brandLine?.let { Modifier.onBrandLine(it, leading = 16.dp) }
                     ?: Modifier.statusBarsPadding().padding(top = 16.dp),
@@ -161,7 +160,7 @@ private fun Card(title: String?, content: @Composable ColumnScope.() -> Unit) = 
     verticalArrangement = Arrangement.spacedBy(10.dp),
 ) {
     if (title != null) {
-        Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, color = Color.White, style = SovType.PanelTitle)
     }
     content()
 }
@@ -226,14 +225,14 @@ private fun CardButton(
     Modifier
         .fillMaxWidth()
         .height(44.dp)
-        .clip(RoundedCornerShape(10.dp))
-        .border(1.dp, if (danger) Sov.Red700 else Sov.Edge, RoundedCornerShape(10.dp))
+        .clip(RoundedCornerShape(6.dp))
+        .border(1.dp, if (danger) Sov.Red700 else Sov.Edge, RoundedCornerShape(6.dp))
         .clickable(onClick = onClick),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
 ) {
-    LucideIcon(icon, tint = if (danger) Sov.Red400 else Sov.Slate300, size = 18.dp)
-    Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    LucideIcon(icon, tint = if (danger) Sov.Red400 else Sov.Slate300, size = 20.dp)
+    Text(label, color = Color.White, style = SovType.RowLabel)
 }
 
 /** A fact: its label on the left, muted, and its value right-aligned, wrapping if it must. */
@@ -271,8 +270,8 @@ private fun SettingRow(
 ) {
     LucideIcon(icon, tint = Sov.Slate400, size = 20.dp)
     Column(Modifier.weight(1f)) {
-        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Text(hint, color = Sov.Slate400, fontSize = 13.sp)
+        Text(label, color = Color.White, style = SovType.RowLabel)
+        Text(hint, color = Sov.Slate400, style = SovType.RowHint)
     }
     control()
 }
@@ -282,12 +281,12 @@ private fun SettingRow(
 private fun ValueChip(value: String) = Text(
     value,
     color = Sov.Slate200,
-    fontSize = 13.sp,
+    fontSize = 14.sp,
     fontWeight = FontWeight.Medium,
     modifier = Modifier
         .clip(CircleShape)
         .border(1.dp, Sov.Hairline, CircleShape)
-        .padding(horizontal = 12.dp, vertical = 5.dp),
+        .padding(horizontal = 14.dp, vertical = 6.dp),
 )
 
 @Composable

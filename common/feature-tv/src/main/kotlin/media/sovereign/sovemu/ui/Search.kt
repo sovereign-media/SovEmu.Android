@@ -25,7 +25,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,8 +92,7 @@ fun SearchScreen(
                     Text(
                         "Search",
                         color = Color.White,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = SovType.ScreenTitle,
                         modifier = brandLine?.let { Modifier.onBrandLine(it, leading = 32.dp) }
                             ?: Modifier,
                     )

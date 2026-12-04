@@ -99,8 +99,7 @@ fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Mod
             Text(
                 AccountText.TITLE,
                 color = Color.White,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
+                style = SovType.ScreenTitle,
             )
             ChipStrip {
                 for (t in AccountTab.entries) {
@@ -364,8 +363,7 @@ private fun SettingsPanel(modifier: Modifier = Modifier, rows: @Composable () ->
             Text(
                 AccountText.SETTINGS,
                 color = Color.White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
+                style = SovType.PanelTitle,
             )
         }
         Box(
@@ -393,12 +391,12 @@ private fun SettingRow(
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier
             .fillMaxWidth()
             .height(64.dp)
-            .focusHalo({ focused }, 20.dp)
+            .focusHalo({ focused }, 10.dp)
             .clip(shape)
             .background(if (focused) Sov.FocusFill else Color.Transparent)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
@@ -408,11 +406,11 @@ private fun SettingRow(
     ) {
         LucideIcon(icon, tint = if (focused) Color.White else Sov.Slate400, size = 20.dp)
         Column(Modifier.weight(1f)) {
-            Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(label, color = Color.White, style = SovType.RowLabel)
             Text(
                 hint,
                 color = Sov.Slate400,
-                fontSize = 13.sp,
+                style = SovType.RowHint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

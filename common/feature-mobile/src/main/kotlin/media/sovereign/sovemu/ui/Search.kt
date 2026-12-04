@@ -21,7 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import media.sovereign.sovemu.core.Game
@@ -66,9 +65,9 @@ fun SearchScreen(
                         Modifier.padding(horizontal = 32.dp)
                     } else {
                         Modifier.statusBarsPadding().padding(
-                            start = 32.dp,
+                            start = pageEdge(),
                             top = 40.dp,
-                            end = 32.dp,
+                            end = pageEdge(),
                         )
                     },
                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -76,8 +75,7 @@ fun SearchScreen(
                     Text(
                         "Search",
                         color = Color.White,
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = SovType.ScreenTitleCompact,
                         modifier = brandLine?.let { Modifier.onBrandLine(it, leading = 32.dp) }
                             ?: Modifier,
                     )

@@ -424,7 +424,7 @@ fun GamePanel(
             }
             notice?.let { Text(it, color = Sov.Red300, fontSize = 14.sp) }
             g.description?.let {
-                Text(it, color = Sov.Slate300, fontSize = 14.sp, lineHeight = 22.sp)
+                Text(it, color = Sov.Slate300, style = SovType.Body)
             }
             if (slots.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -648,8 +648,7 @@ fun FilterDrawer(
                 Text(
                     "Filters",
                     color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = SovType.PanelTitle,
                 )
                 if (n > 0) {
                     Text(
@@ -675,14 +674,14 @@ fun FilterDrawer(
             }
             Box(
                 Modifier
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 24.dp)
                     .fillMaxWidth()
                     .height(1.dp)
                     .background(Sov.Hairline),
             )
             ScrollsMinimally {
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
                     search()
@@ -775,7 +774,7 @@ fun FilterDrawer(
                         onFilters(GameFilters())
                         onQuery("")
                     },
-                    Modifier.padding(17.dp),
+                    Modifier.padding(21.dp),
                     variant = Variant.Ghost,
                     icon = Lucide.X,
                     large = false,

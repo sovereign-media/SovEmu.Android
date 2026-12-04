@@ -37,7 +37,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -116,8 +115,7 @@ fun CollectionsDrawer(
                 Text(
                     "Collections",
                     color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = SovType.PanelTitle,
                 )
                 Box(Modifier.weight(1f))
                 Box(
@@ -129,12 +127,12 @@ fun CollectionsDrawer(
             }
             Box(
                 Modifier.padding(
-                    horizontal = 20.dp,
+                    horizontal = 24.dp,
                 ).fillMaxWidth().height(1.dp).background(Sov.Hairline),
             )
             ScrollsMinimally {
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     Text(game.title, color = Sov.Slate300, fontSize = 14.sp)

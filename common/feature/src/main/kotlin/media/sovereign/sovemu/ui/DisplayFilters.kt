@@ -27,7 +27,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import media.sovereign.sovemu.core.DisplayFilter
@@ -112,8 +111,7 @@ fun DisplayFiltersSettings(
         Text(
             system?.name ?: "Display filters",
             color = Color.White,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
+            style = SovType.DialogTitle,
             modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
         )
         Text(

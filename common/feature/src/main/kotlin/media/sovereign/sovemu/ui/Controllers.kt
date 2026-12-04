@@ -182,18 +182,17 @@ private fun ColumnScope.DeviceList(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        LucideIcon(Lucide.Gamepad2, tint = Sov.Accent, size = 24.dp)
-        Text("Controllers", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        LucideIcon(Lucide.Gamepad2)
+        Text("Controllers", color = Color.White, style = SovType.DialogTitle)
     }
     Text(
         "Any paired controller appears here.",
         color = Sov.Slate400,
-        fontSize = 13.sp,
-        lineHeight = 19.sp,
+        style = SovType.RowHint,
         modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
     )
     state.error?.let {
-        Text(it, color = Sov.Red300, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+        Text(it, color = Sov.Red300, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
     }
     ScrollsMinimally {
         Column(
@@ -276,8 +275,7 @@ private fun ColumnScope.DeviceList(
                         Text(
                             Identify.unsupported(d.name, LocalClientKind.current),
                             color = Sov.Amber200,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
+                            style = SovType.RowHint,
                         )
                     }
                     Row(
@@ -364,8 +362,7 @@ internal fun LatencyPanel(state: LatencyUi) {
             LatencyUi.NoAnalog -> Text(
                 LatencyCheck.NO_ANALOG,
                 color = Sov.Amber200,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
+                style = SovType.RowHint,
             )
 
             is LatencyUi.Done -> {
@@ -374,8 +371,7 @@ internal fun LatencyPanel(state: LatencyUi) {
                     Text(
                         LatencyCheck.TOO_FEW,
                         color = Sov.Amber200,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
+                        style = SovType.RowHint,
                     )
                 } else {
                     Text(
@@ -385,9 +381,8 @@ internal fun LatencyPanel(state: LatencyUi) {
                             LatencyCheck.Verdict.Ok -> Sov.Slate300
                             LatencyCheck.Verdict.Slow -> Sov.Amber200
                         },
-                        fontSize = 14.sp,
+                        style = SovType.Body,
                         fontWeight = FontWeight.SemiBold,
-                        lineHeight = 19.sp,
                     )
                     Text(result.detail, color = Sov.Slate400, fontSize = 12.sp)
                 }
@@ -397,8 +392,7 @@ internal fun LatencyPanel(state: LatencyUi) {
             Text(
                 LatencyCheck.help(client),
                 color = Sov.Slate400,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
+                style = SovType.Caption,
             )
         }
     }
@@ -525,8 +519,7 @@ private fun ColumnScope.Bindings(
             Text(
                 device.name,
                 color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
+                style = SovType.DialogTitle,
                 maxLines = 1,
             )
         }
@@ -789,8 +782,7 @@ private fun BindingRow(
         Text(
             label,
             color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = SovType.RowLabel,
             modifier = Modifier.weight(1f),
             maxLines = 1,
         )
