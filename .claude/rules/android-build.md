@@ -50,16 +50,23 @@ paths:
 - **Performance is judged on the R8 release build** (`assembleRelease`), compiled with its profile
   (`adb shell cmd package compile -m speed-profile`), or with Macrobenchmark / `dumpsys gfxinfo`;
   never on a debug build.
-- **The release builds ship Baseline Profiles**, one per surface, committed:
-  `apps/androidtv/src/release/generated/baselineProfiles/` (the Fire TV app compiles in the same
-  files) and `apps/mobile/src/release/generated/baselineProfiles/`; `profileinstaller` installs
-  them on first run. `:baselineprofile` generates the TV's and `:baselineprofile-mobile` the
-  phone's (a test module drives one app). Sign the app's debug build in on an emulator of API 33+
-  of its kind (no root needed) to a server with games, then
-  `ANDROID_SERIAL=<emulator> ./gradlew :apps:androidtv:generateBaselineProfile` (or
+- **The release builds ship Baseline Profiles**, one per app, committed under each app's
+  `src/release/generated/baselineProfiles/` (`apps/androidtv`, `apps/firetv`, `apps/mobile`);
+  `profileinstaller` installs them on first run. A test module drives each app:
+  `:baselineprofile` the Android TV app, `:baselineprofile-firetv` the Fire TV app (the same walk,
+  its source compiled again with the Fire TV app's package, so the profile names its own classes),
+  `:baselineprofile-mobile` the phone app. The TV walk is three tests: `startup` (launch to Home,
+  the only one in the startup profile), `browse` (rows, a system, a panel, Search) and `game` (a
+  game from Continue playing, its menu, Quit: it needs a server whose games start, as
+  SovEmu.Proofs' demo with its proof core). The generator installs the app's release-shaped
+  `nonMinifiedRelease` build, the release's package without the debug build's `.debug`, so install
+  that (`./gradlew :apps:androidtv:installNonMinifiedRelease`) and sign it in on an emulator of API
+  33+ of its kind (no root needed; the Fire TV app runs on the Android TV emulator), then
+  `ANDROID_SERIAL=<emulator> ./gradlew :apps:androidtv:generateBaselineProfile` (or `:apps:firetv:`,
   `:apps:mobile:`): without `ANDROID_SERIAL` it runs on every attached device, Fire TVs included.
-  The run uninstalls the app, so sign in again before the next one. A green run can still be a
-  thin walk: check the file names `HomeKt`, `SystemKt` and `SystemPartsKt`. Regenerate when the
-  walk's screens change a lot, or classes move between files.
+  A TV run takes about 20 minutes. The run uninstalls the app, so sign in again before the next
+  one. A green run can still be a thin walk: check the profile names `HomeKt`, `SystemKt`,
+  `SystemPartsKt` and, for the TVs, `PlayerKt`. Regenerate when the walk's screens change a lot,
+  or classes move between files.
 - The WebRTC library is a pinned binary dependency: move its version deliberately, with an
   emulator check of a game session.

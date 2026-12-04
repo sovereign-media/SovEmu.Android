@@ -43,3 +43,4 @@ include(":apps:firetv") //    Amazon Fire TV
 // target is one project): the TV apps' from :apps:androidtv, the phone's from :apps:mobile.
 include(":baselineprofile")
 include(":baselineprofile-mobile")
+include(":baselineprofile-firetv")

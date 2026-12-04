@@ -22,9 +22,13 @@ import org.junit.runner.RunWith
  * (starting a game needs a core and a real ROM, and its cost is decoding, not class loading),
  * nor the menus.
  *
- * **Sign the app in first**, to a server with games (the debug build): the generator installs
- * the release-shaped build over it, which keeps the sign-in, and the run uninstalls it at the
- * end, so sign in again before each run. Every step waits for what it needs and carries on
+ * Two walks, each from a fresh launch: [startup], to Home (the startup profile, laid out first in
+ * the app's dex, as well as the baseline), and [browse], the rest.
+ *
+ * **Sign the app in first**, to a server with games: the release-shaped build the generator
+ * installs (`nonMinifiedRelease`, the release's package, without the debug build's `.debug`), so
+ * install that and sign it in, and the generator installs over it, keeping the sign-in. The run
+ * uninstalls it at the end, so sign in again before each run. Every step waits for what it needs and carries on
  * regardless; check the generated file names `SystemKt`, `HomeKt` and `SystemPartsKt`,
  * not only that the build passed.
  */
@@ -33,20 +37,27 @@ class BaselineProfileGenerator {
     @get:Rule
     val rule = BaselineProfileRule()
 
+    /** Launch to Home: the startup profile. */
     @Test
-    fun generate() = rule.collect(packageName = PACKAGE, includeInStartupProfile = true) {
-        pressHome()
-        startActivityAndWait()
-        // Home: its hero and its rows, scrolled down until a system's card shows ("Systems" is
-        // also the tab bar's, so it says nothing about the rows having loaded).
-        device.wait(Until.hasObject(By.text("Systems")), 15_000)
+    fun startup() = rule.collect(packageName = PACKAGE, includeInStartupProfile = true) {
+        home()
+    }
+
+    @Test
+    fun browse() = rule.collect(packageName = PACKAGE) {
+        home()
+        // Home's rows, dragged down slowly until a system's card shows: a fast swipe flings the
+        // page past the Systems row, and the search never comes back up to it.
         var tries = 0
-        while (!device.wait(Until.hasObject(By.text(GAMES)), 5_000) && tries++ < 3) {
-            settle { swipe(up = true, steps = 40) }
+        while (!device.wait(Until.hasObject(By.text(GAMES)), 5_000) && tries++ < 6) {
+            settle { swipe(up = true, steps = DRAG) }
         }
         // Clear of the tab bar, which can cover a caption low on the screen.
         val low = device.findObject(By.text(GAMES))?.visibleBounds?.bottom ?: 0
-        if (low > device.displayHeight * 2 / 3) settle { swipe(up = true, steps = 40) }
+        if (low > device.displayHeight * 2 / 3) {
+            val x = device.displayWidth / 2
+            settle { device.swipe(x, device.displayHeight / 2, x, device.displayHeight / 4, DRAG) }
+        }
         // A system: its card (the line under it ends "… · 14 games"), its grid flung, a game's
         // panel opened, then back to Home. The caption is not what is tapped: the tile above
         // its two lines is.
@@ -100,8 +111,21 @@ class BaselineProfileGenerator {
         device.waitForIdle(500)
     }
 
+    /**
+     * A fresh launch, to Home: its hero and its rows ("Systems" is also the tab bar's, so it says
+     * nothing about the rows having loaded).
+     */
+    private fun MacrobenchmarkScope.home() {
+        pressHome()
+        startActivityAndWait()
+        device.wait(Until.hasObject(By.text("Systems")), 15_000)
+    }
+
     private companion object {
         const val PACKAGE = "media.sovereign.sovemu.mobile"
+
+        /** A swipe's steps (about 5 ms each) slow enough to drag the page without flinging it. */
+        const val DRAG = 100
         val GAMES: Pattern = Pattern.compile(".* · \\d+ games?")
     }
 }
