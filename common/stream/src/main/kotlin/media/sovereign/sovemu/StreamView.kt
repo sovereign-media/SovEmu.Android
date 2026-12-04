@@ -1,21 +1,12 @@
 package media.sovereign.sovemu
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.os.Build
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import kotlin.coroutines.resume
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import media.sovereign.sovemu.core.DisplayFilter
 import org.webrtc.EglBase
-import org.webrtc.EglRenderer
-import org.webrtc.GlRectDrawer
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceEglRenderer
 import org.webrtc.VideoFrame
@@ -33,12 +24,8 @@ import org.webrtc.VideoSink
  * system's display filter ([filter]; sharp pixels by default, each console pixel a solid block
  * rather than a blur).
  */
-class StreamView(
-    context: Context,
-    egl: EglBase.Context,
-    /** Where [hold] converts the paused picture. */
-    private val convert: CoroutineDispatcher = Dispatchers.Default,
-) : SurfaceView(context),
+class StreamView(context: Context, egl: EglBase.Context) :
+    SurfaceView(context),
     VideoSink {
     private val renderer = SurfaceEglRenderer("stream")
     private val drawer = FilterDrawer(filterSource(context))
@@ -64,42 +51,25 @@ class StreamView(
         private set
 
     /**
-     * Keeps a copy of the next frame drawn ([held]), waiting at most [timeoutMs] for it: called
-     * as the game pauses. Costs nothing while the game plays: only this one frame is read back.
-     * [captured] runs as soon as it has been (the game told to pause), before the copy is made:
-     * see [holdInOrder]. Returns whether one came.
+     * Keeps a copy of the next frame ([held]), waiting at most [timeoutMs] for it: called as
+     * the game pauses. Costs nothing while the game plays: only this one frame is copied, on the
+     * frame's own thread ([HeldFrame.of]). Returns whether one came.
      */
-    suspend fun hold(timeoutMs: Long = 250, captured: () -> Unit = {}): Boolean {
-        val frame = holdInOrder(
-            grab = {
-                withTimeoutOrNull(timeoutMs) {
-                    suspendCancellableCoroutine<Bitmap> { done ->
-                        val listener = EglRenderer.FrameListener { bitmap ->
-                            if (done.isActive) done.resume(bitmap) else bitmap.recycle()
-                        }
-                        renderer.addFrameListener(listener, 1f, copier)
-                        done.invokeOnCancellation { renderer.removeFrameListener(listener) }
-                    }
-                }
-            },
-            captured = captured,
-            copy = HeldFrame::of,
-            discard = Bitmap::recycle,
-            convert = convert,
-        ) ?: return false
+    suspend fun hold(timeoutMs: Long = 250): Boolean {
+        val frame = next.take(timeoutMs) ?: return false
         held?.release()
         held = frame
         return true
     }
+
+    /** The frame [hold] waits for. */
+    private val next = NextFrame<VideoFrame>()
 
     /** Lets the [held] frame go: the game plays again. */
     fun letGo() {
         held?.release()
         held = null
     }
-
-    /** Copies a frame for [hold] as it is, at its own size. */
-    private val copier = GlRectDrawer()
 
     init {
         renderer.init(
@@ -158,6 +128,8 @@ class StreamView(
     override fun onFrame(frame: VideoFrame) {
         frames++
         renderer.onFrame(frame)
+        // The renderer has it first, so the copy (made only while a hold waits) never delays it.
+        next.offer({ HeldFrame.of(frame) }, VideoFrame::release)
     }
 
     fun release() {
@@ -167,29 +139,6 @@ class StreamView(
     }
 
     internal companion object {
-        /**
-         * [hold]'s order: the picture read back ([grab]; null when none came), then [captured],
-         * then its copy made ([copy], on [convert]), and the picture let go of ([discard]) even
-         * if the hold is cancelled. The copy (every pixel to Y, U and V) is the slow part: on a
-         * Fire TV Stick it held the pause back by up to a second while the menu was already
-         * up and the game played on behind it, so the game is told to pause before it starts.
-         */
-        suspend fun <P : Any, F> holdInOrder(
-            grab: suspend () -> P?,
-            captured: () -> Unit,
-            copy: (P) -> F,
-            discard: (P) -> Unit,
-            convert: CoroutineDispatcher,
-        ): F? {
-            val picture = grab() ?: return null
-            try {
-                captured()
-                return withContext(convert) { copy(picture) }
-            } finally {
-                discard(picture)
-            }
-        }
-
         /** Reads the reference shader, when the drawer first needs it. */
         fun filterSource(context: Context): () -> String {
             val assets = context.applicationContext.assets
