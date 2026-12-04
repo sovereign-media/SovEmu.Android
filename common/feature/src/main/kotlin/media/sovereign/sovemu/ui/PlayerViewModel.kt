@@ -173,8 +173,16 @@ class PlayerViewModel @AssistedInject constructor(
         viewModelScope.launch {
             displayFilters.message.collect { m -> if (m != null) _notice.value = m }
         }
-        controllerSettings.select(system.id)
         viewModelScope.launch { prepare() }
+    }
+
+    /**
+     * The Controllers page opened: its settings are loaded the first time, not as the game
+     * starts. Most games never open it, and its mappings were the game's own two requests made
+     * again, plus the system's controls, all while the session started.
+     */
+    fun openControllers() {
+        if (controllerSettings.state.value.system == null) controllerSettings.select(system.id)
     }
 
     /** How the game starts, then the session: a save loaded into it, if one was chosen. */

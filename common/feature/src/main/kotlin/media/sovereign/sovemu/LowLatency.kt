@@ -6,6 +6,8 @@ import android.content.ContextWrapper
 import android.hardware.display.DisplayManager
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Display
 import android.view.Window
 import androidx.compose.runtime.Composable
@@ -77,6 +79,31 @@ fun minimalPostProcessingSupported(context: Context): Boolean? {
         DisplayManager::class.java,
     )?.getDisplay(Display.DEFAULT_DISPLAY)
     return display?.isMinimalPostProcessingSupported ?: false
+}
+
+/**
+ * [minimalPostProcessingSupported], read again only when the display changes (another HDMI
+ * input, another TV), not on each tick of the player's second.
+ */
+@Composable
+fun rememberMinimalPostProcessingSupported(): State<Boolean?> {
+    val context = LocalContext.current
+    val supported = remember { mutableStateOf(minimalPostProcessingSupported(context)) }
+    DisposableEffect(context) {
+        val displays = context.getSystemService(DisplayManager::class.java)
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) {}
+            override fun onDisplayRemoved(displayId: Int) {}
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId == Display.DEFAULT_DISPLAY) {
+                    supported.value = minimalPostProcessingSupported(context)
+                }
+            }
+        }
+        displays?.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        onDispose { displays?.unregisterDisplayListener(listener) }
+    }
+    return supported
 }
 
 private fun Window.preferMinimalPostProcessing(prefer: Boolean) {
