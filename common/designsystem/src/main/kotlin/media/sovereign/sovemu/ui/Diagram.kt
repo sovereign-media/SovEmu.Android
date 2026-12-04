@@ -242,7 +242,12 @@ private fun DrawScope.drawLabel(
     val px = minOf(key.h.toFloat() * 0.62f, key.w.toFloat() * 1.5f / maxOf(1, key.label.length)) * k
     val text = measurer.measure(
         key.label,
-        TextStyle(color = colour, fontSize = px.toSp(), fontWeight = FontWeight.Bold),
+        TextStyle(
+            color = colour,
+            fontSize = px.toSp(),
+            fontWeight = FontWeight.Bold,
+            fontFamily = Roboto,
+        ),
         softWrap = false,
     )
     drawText(

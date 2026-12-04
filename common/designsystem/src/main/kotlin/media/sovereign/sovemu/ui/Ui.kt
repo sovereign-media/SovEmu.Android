@@ -175,6 +175,7 @@ fun SovTheme(tv: Boolean, content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalDensity provides scaled) {
         MaterialTheme(
+            typography = RobotoTypography,
             colorScheme = darkColorScheme(
                 primary = Sov.Accent,
                 background = Sov.Surface,
@@ -321,9 +322,10 @@ fun SovSwitch(on: Boolean, modifier: Modifier = Modifier) = Box(
 @Composable
 fun ChipStrip(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
+        // Its shape for its fill and edge only, never a clip: a chip's focus halo reaches
+        // outside the chip, past the strip's 4dp, and a clip cut it off.
         modifier
-            .clip(CircleShape)
-            .background(Sov.Glass)
+            .background(Sov.Glass, CircleShape)
             .border(1.dp, Sov.Hairline, CircleShape)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -341,7 +343,10 @@ fun ChipDivider(modifier: Modifier = Modifier) = Box(
         .background(Sov.Hairline),
 )
 
-/** A chip: quiet at rest, filled when its action is in effect ([on]). */
+/**
+ * A chip: quiet at rest, and in the accent when its action is in effect ([on]: the tab showing,
+ * the filters in use), as the dock marks the section showing. Focus is the halo's, as anywhere.
+ */
 @Composable
 fun Chip(
     label: String,
@@ -354,7 +359,7 @@ fun Chip(
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val bg = when {
-        on -> Color.White.copy(alpha = 0.15f)
+        on -> Sov.Accent
         focused -> Sov.FocusFill
         else -> Color.Transparent
     }
@@ -445,28 +450,31 @@ fun SystemBadge(
  */
 object SovType {
     /** A TV screen's title ("Account", a system's name). */
-    val ScreenTitle = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    val ScreenTitle = TextStyle(fontFamily = Roboto, fontSize = 30.sp, fontWeight = FontWeight.Bold)
 
     /** A phone's or tablet's screen title. */
-    val ScreenTitleCompact = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold)
+    val ScreenTitleCompact =
+        TextStyle(fontFamily = Roboto, fontSize = 26.sp, fontWeight = FontWeight.Bold)
 
     /** A question's, a sheet's or a sign-in card's title ("Quit SovEmu?"). */
-    val DialogTitle = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    val DialogTitle = TextStyle(fontFamily = Roboto, fontSize = 20.sp, fontWeight = FontWeight.Bold)
 
     /** A drawer's or a panel's heading ("Filters", "Settings"). */
-    val PanelTitle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+    val PanelTitle =
+        TextStyle(fontFamily = Roboto, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
 
     /** A list or settings row's label. */
-    val RowLabel = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    val RowLabel =
+        TextStyle(fontFamily = Roboto, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
 
     /** The line under a row's label. */
-    val RowHint = TextStyle(fontSize = 13.sp, lineHeight = 20.sp)
+    val RowHint = TextStyle(fontFamily = Roboto, fontSize = 13.sp, lineHeight = 20.sp)
 
     /** Running text: a description, a help line. */
-    val Body = TextStyle(fontSize = 14.sp, lineHeight = 21.sp)
+    val Body = TextStyle(fontFamily = Roboto, fontSize = 14.sp, lineHeight = 21.sp)
 
     /** A card's caption under its title, a value beside a label. */
-    val Caption = TextStyle(fontSize = 12.sp, lineHeight = 18.sp)
+    val Caption = TextStyle(fontFamily = Roboto, fontSize = 12.sp, lineHeight = 18.sp)
 }
 
 /** A page's side margin: 32dp on a TV or a tablet, 16dp on a phone (the screen is narrow). */
