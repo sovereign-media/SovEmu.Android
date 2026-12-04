@@ -50,7 +50,17 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
 
     /** The order the player is in, by track id. */
     private var order: List<String> = emptyList()
-    private val player: ExoPlayer = ExoPlayer.Builder(context)
+    private val context = context.applicationContext
+
+    /**
+     * The player, made when the music is first wanted with a list to play (after the server's
+     * list arrives), not as the app starts: building one (renderers, threads) was main-thread
+     * work in the activity's onCreate.
+     */
+    private var built: ExoPlayer? = null
+    private val player: ExoPlayer get() = built ?: build().also { built = it }
+
+    private fun build(): ExoPlayer = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(api.client)))
         .setAudioAttributes(
             AudioAttributes.Builder()
@@ -103,7 +113,7 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
         list.forget()
         failures = 0
         announced = null
-        player.clearMediaItems()
+        built?.clearMediaItems()
         if (wanted) resume()
     }
 
@@ -111,7 +121,7 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
     fun release() {
         fade?.cancel()
         reading?.cancel()
-        player.release()
+        built?.release()
     }
 
     /** Plays, reading the server's list first when it is stale. */
@@ -166,6 +176,8 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
      */
     private fun fadeTo(target: Float, pause: Boolean = false) {
         fade?.cancel()
+        // Nothing made yet: nothing playing to fade.
+        if (built == null && target == 0f) return
         fade = scope.launch {
             val from = player.volume
             val steps = 20
@@ -173,7 +185,10 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
                 player.volume = from + (target - from) * i / steps
                 delay(FADE_MS / steps)
             }
-            if (pause && target == 0f) player.pause()
+            // Stopped, not paused: a stopped player lets go of its decoder and audio output
+            // (held through a whole game, before) and keeps its list and place; start()
+            // prepares it again.
+            if (pause && target == 0f) player.stop()
         }
     }
 

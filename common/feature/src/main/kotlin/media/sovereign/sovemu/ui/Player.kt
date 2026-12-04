@@ -69,8 +69,8 @@ import media.sovereign.sovemu.core.networkRows
 import media.sovereign.sovemu.core.pipelineRows
 import media.sovereign.sovemu.core.qualityNotice
 import media.sovereign.sovemu.core.streamInfo
-import media.sovereign.sovemu.minimalPostProcessingSupported
 import media.sovereign.sovemu.rememberLowLatencyWifi
+import media.sovereign.sovemu.rememberMinimalPostProcessingSupported
 import org.webrtc.VideoFrame
 
 // The player: starts a game's session, streams it and takes its input. What it draws over the
@@ -282,6 +282,7 @@ fun PlayerScreen(
     }
     // One tick a second for each connection, for all that counts time (each was a timer of its
     // own): the wait for the first picture, a picture that stops, and the stats.
+    val gameModeSupported = rememberMinimalPostProcessingSupported()
     LaunchedEffect(stream) {
         readout = null
         latencyHistory.clear()
@@ -317,10 +318,9 @@ fun PlayerScreen(
             val sample = sampler.sample(reading, s.inputRtts.toList(), s.frameLatency.medianMs())
             // How the worker makes the stream follows, once it has said (old servers never do).
             val setup = s.decoder.value
-            // Whether the TV's game mode took effect, not only whether it was asked for: read
-            // each second, since the display can change (another HDMI input, another TV).
-            val gameModeState =
-                GameModeState.of(minimalPostProcessingSupported(context))
+            // Whether the TV's game mode took effect, not only whether it was asked for: as of
+            // the display's last change (another HDMI input, another TV).
+            val gameModeState = GameModeState.of(gameModeSupported.value)
             s.sendFacts(sample.facts(gameModeState.applied, wifiLock.value, setup))
             s.sendStats(sample.encode())
             // The audio's delays, every ten seconds, overlay or not.
@@ -542,6 +542,7 @@ fun PlayerScreen(
                     }
                 },
                 onControllers = {
+                    model.openControllers()
                     menuOpen = false
                     controllersOpen = true
                 },

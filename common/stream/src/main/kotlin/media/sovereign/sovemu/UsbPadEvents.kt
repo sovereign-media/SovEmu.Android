@@ -61,8 +61,12 @@ class UsbPadEvents(
         val pad = pads.getOrPut(id) { Pad(UsbPadState(), now) }
         val before = pad.state
         pad.state = state
-        for (input in before.held - state.held) key(id, pad, input, down = false, now)
-        for (input in state.held - before.held) key(id, pad, input, down = true, now)
+        // A pad reports 125 to 250 times a second while a stick moves, nearly always with the
+        // same inputs held: the two set differences (two new sets) only when they changed.
+        if (state.held != before.held) {
+            for (input in before.held - state.held) key(id, pad, input, down = false, now)
+            for (input in state.held - before.held) key(id, pad, input, down = true, now)
+        }
         if (axesMoved(before, state)) {
             val event = axes(id, pad, state, now)
             try {

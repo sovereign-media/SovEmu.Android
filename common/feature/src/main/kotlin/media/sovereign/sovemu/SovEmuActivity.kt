@@ -19,6 +19,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.lifecycleScope
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
@@ -128,8 +129,12 @@ abstract class SovEmuActivity : ComponentActivity() {
             window.decorView.requestUnbufferedDispatch(InputDevice.SOURCE_JOYSTICK)
         }
         ClientEvents.attach(this, clientInfo, api, lifecycleScope)
-        // WebRTC's factory and the device's decoders, ready before the first game asks.
-        lifecycleScope.launch { WebRtc.warm(applicationContext) }
+        // WebRTC's factory and the device's decoders, ready before the first game asks: once the
+        // first frame is drawn (loading its library and listing the codecs took CPU the first
+        // frame wanted, on a stick's few cores), a long while before anyone can start a game.
+        window.decorView.doOnPreDraw { view ->
+            view.post { lifecycleScope.launch { WebRtc.warm(applicationContext) } }
+        }
         controller.start(this)
         usbPads = UsbControllers(
             this,
