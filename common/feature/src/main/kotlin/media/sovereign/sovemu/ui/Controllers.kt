@@ -481,12 +481,27 @@ private fun ColumnScope.Bindings(
 
     val system = controls.system
     // The rows: the system's buttons with its labels, or every RetroPad button for every system.
-    val rows = if (mappingScope == MappingScope.SYSTEM && system != null) {
-        system.buttons.map { it.button to it.label }
-    } else {
-        Controllers.REMAP_ORDER.map { it to Controllers.buttonLabel(it) }
+    // Worked out when what they come from changes, not on each D-pad move down the list.
+    val rows = remember(mappingScope, system) {
+        if (mappingScope == MappingScope.SYSTEM && system != null) {
+            system.buttons.map { it.button to it.label }
+        } else {
+            Controllers.REMAP_ORDER.map { it to Controllers.buttonLabel(it) }
+        }
     }
-    val labelOf = rows.toMap()
+    val labelOf = remember(rows) { rows.toMap() }
+    // Each row's inputs, as the controller labels them.
+    val inputsOf = remember(rows, mapping, model) {
+        rows.associate { (button, _) ->
+            button to mapping.inputs(button).map {
+                Controllers.inputLabel(model.id, model.family, it)
+            }
+        }
+    }
+    val systemOptions = remember(systems) {
+        listOf(FilterOption<String?>(null, "All systems")) +
+            systems.map { FilterOption<String?>(it.id, it.name) }
+    }
     // The system's analog controls, after its buttons: shown, never rebound (sticks are not
     // remapped).
     val sticks = if (mappingScope == MappingScope.SYSTEM && !device.isKeyboard) {
@@ -494,9 +509,6 @@ private fun ColumnScope.Bindings(
     } else {
         emptyList()
     }
-    val lit = capturing?.let { highlight(it, mapping) }
-        ?: focusedStick?.highlight()
-        ?: focused?.let { highlight(it, mapping) }
     val pad = if (device.isKeyboard) {
         null
     } else {
@@ -525,8 +537,7 @@ private fun ColumnScope.Bindings(
         }
         ChoiceField(
             "System",
-            listOf(FilterOption<String?>(null, "All systems")) +
-                systems.map { FilterOption<String?>(it.id, it.name) },
+            systemOptions,
             selected = if (mappingScope == MappingScope.ALL) null else book.system,
             onSelect = { id ->
                 controller.cancelCapture()
@@ -593,9 +604,7 @@ private fun ColumnScope.Bindings(
                 rows.forEachIndexed { i, (button, label) ->
                     BindingRow(
                         label = label,
-                        inputs = mapping.inputs(button).map {
-                            Controllers.inputLabel(model.id, model.family, it)
-                        },
+                        inputs = inputsOf[button].orEmpty(),
                         capturing = capturing == button,
                         modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
                         onFocused = {
@@ -629,6 +638,11 @@ private fun ColumnScope.Bindings(
         }
     }
     val diagrams: @Composable (Modifier, Boolean) -> Unit = { modifier, sideBySide ->
+        // The lit key is read here, in the diagrams' own scope: a D-pad move down the list
+        // redraws the two pads, not the whole page.
+        val lit = capturing?.let { highlight(it, mapping) }
+            ?: focusedStick?.highlight()
+            ?: focused?.let { highlight(it, mapping) }
         val parts = listOfNotNull(
             system?.layout?.let { it to setOfNotNull(lit?.systemKey) },
             pad?.let { it to lit?.controllerKeys.orEmpty() },

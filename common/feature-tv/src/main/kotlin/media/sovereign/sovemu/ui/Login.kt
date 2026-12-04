@@ -400,15 +400,6 @@ fun PairingScreen(
 /** The code, where to enter it, its QR code, and the line under it. */
 @Composable
 private fun PairingCode(state: PairingUi.Showing) {
-    var secondsLeft by remember(state.deadline) {
-        mutableStateOf((state.deadline - SystemClock.elapsedRealtime()) / 1_000)
-    }
-    LaunchedEffect(state.deadline) {
-        while (secondsLeft > 0) {
-            delay(1_000)
-            secondsLeft = (state.deadline - SystemClock.elapsedRealtime()) / 1_000
-        }
-    }
     val qr = remember(state.code.qrContent) { QrCode.encode(state.code.qrContent) }
     Row(
         horizontalArrangement = Arrangement.spacedBy(28.dp),
@@ -435,12 +426,7 @@ private fun PairingCode(state: PairingUi.Showing) {
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Start,
             )
-            Text(
-                (if (state.trouble) PairingText.TROUBLE else PairingText.WAITING) + " · " +
-                    PairingText.expiresIn(secondsLeft),
-                color = if (state.trouble) Sov.Amber200 else Sov.Slate400,
-                fontSize = 14.sp,
-            )
+            ExpiryLine(state)
         }
         QrImage(
             qr,
@@ -468,4 +454,27 @@ private fun QrImage(qr: QrCode, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/**
+ * What the pairing is waiting on, and when its code expires: the countdown ticks each second in
+ * here alone, not across the whole code panel and its QR code.
+ */
+@Composable
+private fun ExpiryLine(state: PairingUi.Showing) {
+    var secondsLeft by remember(state.deadline) {
+        mutableStateOf((state.deadline - SystemClock.elapsedRealtime()) / 1_000)
+    }
+    LaunchedEffect(state.deadline) {
+        while (secondsLeft > 0) {
+            delay(1_000)
+            secondsLeft = (state.deadline - SystemClock.elapsedRealtime()) / 1_000
+        }
+    }
+    Text(
+        (if (state.trouble) PairingText.TROUBLE else PairingText.WAITING) + " · " +
+            PairingText.expiresIn(secondsLeft),
+        color = if (state.trouble) Sov.Amber200 else Sov.Slate400,
+        fontSize = 14.sp,
+    )
 }
