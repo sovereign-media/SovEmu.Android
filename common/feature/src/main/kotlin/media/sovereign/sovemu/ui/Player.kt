@@ -57,7 +57,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -470,28 +469,32 @@ fun PlayerScreen(
         }
         // Input goes to the game while it starts too (some wait for a button), and Back opens the
         // menu over this screen, to quit a game that never draws.
-        GameStart.screen(
-            game.title,
-            error,
-            progress,
-            bar,
-            ready = info != null,
-            pictureShown,
-            waitedMs,
-            loading,
-            reconnects,
-            connectionFailed,
-        )?.let {
-            Splash(
-                game,
-                system,
-                it,
-                choice,
-                background = loadingBackground(saveShot, game.image, game.cover ?: game.thumb),
-                status = info?.let { s -> streamInfo(s.core, s.width, s.height, s.fps) },
-                network = networkLabel(link?.path ?: ""),
-                covered = menuOpen || controllersOpen,
-            )
+        // Scoped: the wait ticks each second until the first picture, and redraws the splash
+        // alone, not the whole player.
+        Scoped {
+            GameStart.screen(
+                game.title,
+                error,
+                progress,
+                bar,
+                ready = info != null,
+                pictureShown,
+                waitedMs,
+                loading,
+                reconnects,
+                connectionFailed,
+            )?.let {
+                Splash(
+                    game,
+                    system,
+                    it,
+                    choice,
+                    background = loadingBackground(saveShot, game.image, game.cover ?: game.thumb),
+                    status = info?.let { s -> streamInfo(s.core, s.width, s.height, s.fps) },
+                    network = networkLabel(link?.path ?: ""),
+                    covered = menuOpen || controllersOpen,
+                )
+            }
         }
         if (touchControls && !menuOpen && !controllersOpen && info != null && error == null &&
             !connectionFailed
@@ -983,27 +986,9 @@ private fun GameOverlay(
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     // An even scrim, deeper along the top and the bottom where the text sits: 55%, and about
-    // 80% at either edge. One layer, drawn once.
-    Box(
-        modifier.fillMaxSize().drawBehind {
-            drawRect(SCRIM)
-            val band = size.height * 0.4f
-            drawRect(
-                Brush.verticalGradient(listOf(SCRIM, Color.Transparent), 0f, band),
-                Offset.Zero,
-                Size(size.width, band),
-            )
-            drawRect(
-                Brush.verticalGradient(
-                    listOf(Color.Transparent, SCRIM),
-                    size.height - band,
-                    size.height,
-                ),
-                Offset(0f, size.height - band),
-                Size(size.width, band),
-            )
-        },
-    ) {
+    // 80% at either edge. One full-screen pass: it was three (an even layer, and a band at the
+    // top and the bottom over it), which, all black, composite to this one gradient exactly.
+    Box(modifier.fillMaxSize().drawBehind { drawRect(SCRIM_SHADE) }) {
         // TV-safe insets on a TV (about 5% of the screen), and a margin on a phone.
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val across = max(24.dp, maxWidth * 0.05f)
@@ -1124,8 +1109,16 @@ private fun StartProgress(screen: StartScreen, failed: Boolean, modifier: Modifi
     }
 }
 
-/** The loading screen's scrim: black at 55%, twice along the bottom. */
-private val SCRIM = Color.Black.copy(alpha = 0.55f)
+/**
+ * The loading screen's scrim: black at 55%, deepening over the top and bottom 40% to 80% at the
+ * edges (55% under another 55% fading out across each band: 1 - 0.45 × 0.45).
+ */
+private val SCRIM_SHADE = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = 0.7975f),
+    0.4f to Color.Black.copy(alpha = 0.55f),
+    0.6f to Color.Black.copy(alpha = 0.55f),
+    1f to Color.Black.copy(alpha = 0.7975f),
+)
 
 /**
  * The start's bar, gliding to each new [fraction] (polled four times a second), and never back
@@ -1535,3 +1528,10 @@ private fun ConnectAController(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/**
+ * A recomposition scope of its own: state [content] reads recomposes [content] alone, not the
+ * composable it sits in (an inline `Box` makes none).
+ */
+@Composable
+private fun Scoped(content: @Composable () -> Unit) = content()
