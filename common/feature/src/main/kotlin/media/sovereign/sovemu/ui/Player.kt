@@ -252,8 +252,10 @@ fun PlayerScreen(
         controller.toGame = !isPaused
         paused(isPaused)
         if (isPaused && stream != null && still == null) {
-            // The next frame, kept before the game pauses: at most a frame's wait.
-            if (renderer.hold()) still = renderer.held
+            // The next frame, kept as the game pauses: at most a frame's wait. The game is told
+            // to pause as soon as it is read back, not once its copy is made: the menu is
+            // already up, and the copy took up to a second on a Fire TV Stick.
+            if (renderer.hold { stream?.suspended = true }) still = renderer.held
         } else if (!isPaused) {
             still = null
             renderer.letGo()

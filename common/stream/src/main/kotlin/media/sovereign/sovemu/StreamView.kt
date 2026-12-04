@@ -65,21 +65,28 @@ class StreamView(
 
     /**
      * Keeps a copy of the next frame drawn ([held]), waiting at most [timeoutMs] for it: called
-     * just before the game is paused. Costs nothing while the game plays: only this one frame is
-     * read back. Returns whether one came.
+     * as the game pauses. Costs nothing while the game plays: only this one frame is read back.
+     * [captured] runs as soon as it has been (the game told to pause), before the copy is made:
+     * see [holdInOrder]. Returns whether one came.
      */
-    suspend fun hold(timeoutMs: Long = 250): Boolean {
-        val bitmap = withTimeoutOrNull(timeoutMs) {
-            suspendCancellableCoroutine<Bitmap> { done ->
-                val listener = EglRenderer.FrameListener { bitmap ->
-                    if (done.isActive) done.resume(bitmap) else bitmap.recycle()
+    suspend fun hold(timeoutMs: Long = 250, captured: () -> Unit = {}): Boolean {
+        val frame = holdInOrder(
+            grab = {
+                withTimeoutOrNull(timeoutMs) {
+                    suspendCancellableCoroutine<Bitmap> { done ->
+                        val listener = EglRenderer.FrameListener { bitmap ->
+                            if (done.isActive) done.resume(bitmap) else bitmap.recycle()
+                        }
+                        renderer.addFrameListener(listener, 1f, copier)
+                        done.invokeOnCancellation { renderer.removeFrameListener(listener) }
+                    }
                 }
-                renderer.addFrameListener(listener, 1f, copier)
-                done.invokeOnCancellation { renderer.removeFrameListener(listener) }
-            }
-        } ?: return false
-        // Every pixel to Y, U and V: off the main thread, which it held up as the menu opened.
-        val frame = withContext(convert) { HeldFrame.of(bitmap).also { bitmap.recycle() } }
+            },
+            captured = captured,
+            copy = HeldFrame::of,
+            discard = Bitmap::recycle,
+            convert = convert,
+        ) ?: return false
         held?.release()
         held = frame
         return true
@@ -160,6 +167,29 @@ class StreamView(
     }
 
     internal companion object {
+        /**
+         * [hold]'s order: the picture read back ([grab]; null when none came), then [captured],
+         * then its copy made ([copy], on [convert]), and the picture let go of ([discard]) even
+         * if the hold is cancelled. The copy (every pixel to Y, U and V) is the slow part: on a
+         * Fire TV Stick it held the pause back by up to a second while the menu was already
+         * up and the game played on behind it, so the game is told to pause before it starts.
+         */
+        suspend fun <P : Any, F> holdInOrder(
+            grab: suspend () -> P?,
+            captured: () -> Unit,
+            copy: (P) -> F,
+            discard: (P) -> Unit,
+            convert: CoroutineDispatcher,
+        ): F? {
+            val picture = grab() ?: return null
+            try {
+                captured()
+                return withContext(convert) { copy(picture) }
+            } finally {
+                discard(picture)
+            }
+        }
+
         /** Reads the reference shader, when the drawer first needs it. */
         fun filterSource(context: Context): () -> String {
             val assets = context.applicationContext.assets
