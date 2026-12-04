@@ -340,22 +340,9 @@ class StreamStatsTest {
     )
 
     @Test
-    fun `the path this client reports says which of the relay's transports it uses`() {
-        // The relay forwards UDP to the worker whatever the client used: without this the
-        // worker could not start a TCP-relayed player lower, as it must. (link.test.ts)
-        assertEquals("relay-tcp", clientPath(relay("tcp")))
-        assertEquals("relay-tls", clientPath(relay("tls")))
-        assertEquals("relay-udp", clientPath(relay("udp")))
-        assertEquals("relay-udp", clientPath(relay(null)))
-        assertEquals("direct", clientPath(host))
-        assertEquals("direct", clientPath(Candidate("srflx")))
-        assertNull(clientPath(null))
-    }
-
-    @Test
-    fun `before any video the stats still carry the round trip and the path`() {
+    fun `before any video the stats still carry the round trip, and no path`() {
         // #243: the worker sends no video while it checks the connection, and judges the link
-        // by the round trip and the relay's transport, which only this client can tell.
+        // by the round trip. How the player is connected it sees for itself (SovEmu#393).
         val probing = StatsReading(
             atMs = 0,
             bytesReceived = 0.0,
@@ -373,18 +360,28 @@ class StreamStatsTest {
         )
         val sample = StatsSampler().sample(probing, emptyList())
         assertEquals(
-            """{"type":"stats","net_rtt_ms":24,"path":"relay-tcp","packets_lost":0}""",
+            """{"type":"stats","net_rtt_ms":24,"packets_lost":0}""",
             sample.encode(),
         )
     }
 
     @Test
     fun `the Network rows name the pair, the transport and the network`() {
-        assertEquals("STUN → host", pairLabel(Candidate("srflx"), host))
-        assertEquals("relay → host", pairLabel(relay("udp"), host))
-        assertNull(pairLabel(host, null))
-        assertEquals("TCP to the relay", transportLabel(relay("tcp")))
-        assertEquals("UDP", transportLabel(host))
+        // As the worker sees the pair: a phone on mobile data reaching the server's router was
+        // `STUN → host` when read from WebRTC's candidate types (SovEmu.Android#194).
+        val remote = Protocol.Link(path = "direct", clientEnd = "nat", serverEnd = "public")
+        assertEquals("STUN → public address", pathLabel(remote))
+        assertEquals(
+            "host → host",
+            pathLabel(Protocol.Link(path = "lan", clientEnd = "host", serverEnd = "host")),
+        )
+        assertEquals("relay", pathLabel(measured.copy(clientEnd = "relay", serverEnd = "relay")))
+        assertNull("an older worker names no ends", pathLabel(Protocol.Link(path = "lan")))
+        assertNull(pathLabel(null))
+        assertEquals("TCP to the relay", transportLabel("relay-tcp"))
+        assertEquals("UDP to the relay", transportLabel("relay-udp"))
+        assertEquals("UDP", transportLabel("direct"))
+        assertNull(transportLabel(""))
         // The loading screen says only where the player is; the details are in the overlay.
         assertEquals("Home network", networkLabel("lan"))
         assertEquals("Remote", networkLabel("relay-tcp"))
@@ -408,19 +405,26 @@ class StreamStatsTest {
     }
 
     @Test
-    fun `this app's own Network rows show even with an older worker`() {
-        // TURN server, transport and path come from getStats: an older worker, or the check
-        // turned off, must not hide them.
+    fun `the Network rows are the worker's, and blank before it has said`() {
+        assertEquals(listOf("Measured at start" to "not measured"), networkRows(null, 0))
+        val off = Protocol.Link(
+            state = Protocol.Link.DONE,
+            path = "relay-tcp",
+            clientEnd = "relay",
+            serverEnd = "relay",
+            stoppedBy = "off",
+        )
         assertEquals(
             listOf(
+                "Network" to "Remote",
                 "TURN server" to "Yes",
                 "Transport" to "TCP to the relay",
-                "Path" to "relay → host",
-                "Measured at start" to "not measured",
+                "Path" to "relay",
+                "Measured at start" to "not measured (turned off)",
             ),
-            networkRows(relay("tcp"), host, null, 0),
+            networkRows(off, 0),
         )
-        val full = networkRows(relay("udp"), host, measured, 15400)
+        val full = networkRows(measured, 15400)
         assertEquals("Network" to "Remote", full.first())
         assertEquals(
             listOf("Started at" to "12.0 Mbit/s", "Estimate now" to "15.4 Mbit/s"),

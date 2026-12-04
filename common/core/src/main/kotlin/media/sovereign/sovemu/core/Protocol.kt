@@ -236,15 +236,21 @@ object Protocol {
      * The check of the player's connection before a game starts (`link`; `Link` in
      * SovEmu.Protocol, #243): while [state] is `probing` no video is sent and the loading bar
      * shows "Checking your connection"; once `done` the stream starts at [startKbps]. Sent again
-     * if its [path] changes. Every key may be missing.
+     * when the connection moves. Every key may be missing. How the player is connected is the
+     * worker's to say ([path], [clientEnd], [serverEnd]), never this client's guess from its
+     * candidate stats (SovEmu#393).
      */
     data class Link(
         /** `probing`, `done`, or empty for anything else. */
         val state: String = "",
         val elapsedMs: Int = 0,
         val budgetMs: Int = 0,
-        /** `lan`, `direct`, `relay`, `relay-udp`, `relay-tcp` or `relay-tls`; empty while unknown. */
+        /** `lan`, `direct`, `relay-udp` or `relay-tcp`; empty while unknown. */
         val path: String = "",
+        /** Whose address this client's end is: `host`, `nat` (its router's) or `relay`. */
+        val clientEnd: String = "",
+        /** Whose address the server's end is: `host`, `public` (its router's) or `relay`. */
+        val serverEnd: String = "",
         val estimateKbps: Int = 0,
         val startKbps: Int = 0,
         val rttMs: Double? = null,
@@ -316,6 +322,8 @@ object Protocol {
             elapsedMs = l["elapsed_ms"].num().toInt(),
             budgetMs = l["budget_ms"].num().toInt(),
             path = l["path"].str(),
+            clientEnd = l["client_end"].str(),
+            serverEnd = l["server_end"].str(),
             estimateKbps = l["estimate_kbps"].num().toInt(),
             startKbps = l["start_kbps"].num().toInt(),
             rttMs = (l["rtt_ms"] as? Double)?.takeIf { it.isFinite() },

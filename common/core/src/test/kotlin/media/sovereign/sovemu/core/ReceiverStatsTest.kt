@@ -171,7 +171,7 @@ class ReceiverStatsTest {
         // The same keys as before the receivers were asked on their own.
         assertEquals(
             """{"type":"stats","fps":60,"frames_dropped":1,"decode_ms":3,"net_rtt_ms":12,""" +
-                """"path":"relay-tcp","packets_lost":3,"jitter_ms":10,"kbps":8000,""" +
+                """"packets_lost":3,"jitter_ms":10,"kbps":8000,""" +
                 """"width":256,"height":224,"input_rtt_p50_ms":20,"input_rtt_p95_ms":30,""" +
                 """"estimate_ms":51}""",
             sampled[1].encode(),
@@ -179,22 +179,22 @@ class ReceiverStatsTest {
     }
 
     @Test
-    fun `before any video the whole connection is read, as a receiver's report has no path`() {
+    fun `before any video the whole connection is read, as a receiver's report has no pair`() {
         // A receiver that has had no packet: no inbound-rtp, so nothing it references either.
         val receiver = listOf(StatsEntry("CIT01_98", "codec", mapOf("mimeType" to "video/VP9")))
         val empty = ReceiverStats().reading(0, receiver, receiver)
         assertNull(empty.networkRttMs)
-        assertNull(clientPath(empty.local))
+        assertNull(empty.local)
         // The whole connection's report has the transport, pair and candidates all the same.
         val connection = video(0.0, 0.0).filter { it.type != "inbound-rtp" } + audio(0.0)
             .filter { it.type != "inbound-rtp" }
         val before = ReceiverStats().beforeVideo(0, connection)
         assertEquals(12.0, before.networkRttMs!!, 1e-9)
-        assertEquals("relay-tcp", clientPath(before.local))
+        assertEquals("tcp", before.local?.relayProtocol)
         assertTrue(before.audioFresh)
         val json = StatsSampler().sample(before, emptyList()).encode()
         assertEquals(
-            """{"type":"stats","net_rtt_ms":12,"path":"relay-tcp","packets_lost":0}""",
+            """{"type":"stats","net_rtt_ms":12,"packets_lost":0}""",
             json,
         )
     }
