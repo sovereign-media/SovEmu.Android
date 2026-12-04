@@ -289,10 +289,16 @@ private fun IdentityButton(
     }
 }
 
-/** A panel in the dock's language: its fill and edge, rounded. */
-private fun Modifier.panel(): Modifier = clip(RoundedCornerShape(28.dp))
+/** The panels' corner, the dock's. */
+private val PanelShape = RoundedCornerShape(24.dp)
+
+/**
+ * A panel in the dock's language: its fill and edge, rounded. One shape for the clip and the
+ * edge: a tighter edge inside a rounder clip is cut away mid-corner.
+ */
+private fun Modifier.panel(): Modifier = clip(PanelShape)
     .background(Sov.Glass)
-    .border(1.dp, Sov.Hairline, RoundedCornerShape(24.dp))
+    .border(1.dp, Sov.Hairline, PanelShape)
 
 /** The Profile tab's panel: Account and This device, rows read but never focused. */
 @Composable
