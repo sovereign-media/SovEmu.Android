@@ -46,7 +46,9 @@ import media.sovereign.sovemu.core.User
 import media.sovereign.sovemu.core.attempt
 import media.sovereign.sovemu.ui.LaunchPage
 import media.sovereign.sovemu.ui.LocalBackground
+import media.sovereign.sovemu.ui.LocalScreenQuestion
 import media.sovereign.sovemu.ui.Nav
+import media.sovereign.sovemu.ui.NoControllerConfirm
 import media.sovereign.sovemu.ui.NowPlayingToast
 import media.sovereign.sovemu.ui.QuitConfirm
 import media.sovereign.sovemu.ui.QuitOnRootBack
@@ -270,11 +272,20 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
     // entry's saved state (scroll, filters, focus) while it is on the stack, drops it when
     // popped, and routes system Back to [pop].
     val stack = remember { mutableStateListOf<Route>(Route.Home) }
-    fun push(route: Route) {
+    fun show(route: Route) {
         // Going to a screen already on the stack goes back to it (dropping those above).
         val at = stack.indexOfFirst { it.key == route.key }
         if (at >= 0) stack.removeRange(at, stack.size)
         stack.add(route)
+    }
+    // A game chosen with nothing to play it with (a TV with only its remote): asked about first.
+    var unplayable by remember { mutableStateOf<Route.Play?>(null) }
+    fun push(route: Route) {
+        if (route is Route.Play && presence.controllerNeededNow) {
+            unplayable = route
+        } else {
+            show(route)
+        }
     }
     // Back on the home screen asks first: one press too many would leave for the launcher.
     var confirmQuit by remember { mutableStateOf(false) }
@@ -340,6 +351,27 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
         }
     }
     QuitOnRootBack(atRoot = stack.size == 1 && !confirmQuit) { confirmQuit = true }
+    // A controller connected while the question is up: what the player was waiting for, so the
+    // game starts. Cancelled, the focus goes back where it was (the panel's Play).
+    val controllerNeeded by presence.controllerNeeded
+        .collectAsStateWithLifecycle(presence.controllerNeededNow)
+    var askedAboutController by remember { mutableStateOf(false) }
+    LaunchedEffect(unplayable, controllerNeeded) {
+        val game = unplayable
+        when {
+            game != null && !controllerNeeded -> {
+                unplayable = null
+                show(game)
+            }
+
+            game != null -> askedAboutController = true
+
+            askedAboutController -> {
+                askedAboutController = false
+                screenFocus.requestFocus()
+            }
+        }
+    }
     // A browser sign-in that came back after the app was ended (Add user, from the account
     // menu): its sign-in form opens again to take it.
     LaunchedEffect(Unit) {
@@ -383,7 +415,10 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
     val background by store.background.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().scanlines(route !is Route.Play)) {
         Box(Modifier.fillMaxSize().focusRequester(screenFocus).focusRestorer().focusGroup()) {
-            CompositionLocalProvider(LocalBackground provides background) {
+            CompositionLocalProvider(
+                LocalBackground provides background,
+                LocalScreenQuestion provides (unplayable != null),
+            ) {
                 NavDisplay(
                     backStack = stack,
                     onBack = ::pop,
@@ -421,5 +456,14 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
             }
         }
         if (confirmQuit) QuitConfirm(onStay = { confirmQuit = false }, onQuit = quit)
+        unplayable?.let { game ->
+            NoControllerConfirm(
+                onCancel = { unplayable = null },
+                onStart = {
+                    unplayable = null
+                    show(game)
+                },
+            )
+        }
     }
 }
