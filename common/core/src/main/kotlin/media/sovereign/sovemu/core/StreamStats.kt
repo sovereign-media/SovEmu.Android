@@ -93,8 +93,6 @@ data class StreamStats(
     val audioTargetMs: Double? = null,
     /** How long sound then takes to leave the audio output, where the platform says. */
     val audioPlayoutMs: Double? = null,
-    /** How this client reaches the worker ([clientPath]); null before ICE has chosen a pair. */
-    val path: String? = null,
 ) {
     /**
      * The audio's delays as one logfmt line (`adb logcat -s SovEmu.Stats`), null when none is
@@ -166,8 +164,7 @@ data class StreamStats(
      * (the worker lowers the bitrate for a client that is not keeping up, and logs it): these
      * values in the contract's order, unknown ones left out. Sent from the moment the channel
      * opens, before any video: the worker checks the connection first (#243), and needs the
-     * round trip and the relay's transport ([path]), which only this client can tell, to judge
-     * it. What rarely changes goes in [facts] instead, and the client's name with its offer.
+     * round trip to judge it (how the player is connected the worker sees for itself). What rarely changes goes in [facts] instead, and the client's name with its offer.
      */
     fun encode(): String = Protocol.encodeStats(
         listOf(
@@ -175,7 +172,6 @@ data class StreamStats(
             "frames_dropped" to framesDropped,
             "decode_ms" to decodeMs,
             "net_rtt_ms" to networkRttMs,
-            "path" to path,
             "packets_lost" to packetsLost,
             "jitter_ms" to jitterBufferMs,
             "kbps" to kbps,
@@ -295,7 +291,6 @@ class StatsSampler {
             audioBufferMs = audioBufferMs,
             audioTargetMs = audioTargetMs,
             audioPlayoutMs = audioPlayoutMs,
-            path = clientPath(now.local),
         )
     }
 }

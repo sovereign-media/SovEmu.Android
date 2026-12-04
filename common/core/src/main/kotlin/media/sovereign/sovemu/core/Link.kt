@@ -4,8 +4,8 @@ import java.util.Locale
 import kotlin.math.roundToLong
 
 // Where this client's link goes and how it was measured (#243), as the web client's
-// (SovEmu.Web/src/lib/link.ts) and worded the same: the path it reports to the worker, the
-// stats overlay's Network rows, and the loading screen's "Home network" / "Remote".
+// (SovEmu.Web/src/lib/link.ts) and worded the same: the stats overlay's Network rows and the
+// loading screen's "Home network" / "Remote", all from the worker's `link` (SovEmu#393).
 
 /**
  * One end of the selected ICE candidate pair, as WebRTC's stats report it (`local-candidate`,
@@ -20,42 +20,26 @@ data class Candidate(
     val relayed: Boolean get() = type == "relay"
 }
 
+private val CLIENT_ENDS = mapOf("host" to "host", "nat" to "STUN", "relay" to "relay")
+private val SERVER_ENDS = mapOf("host" to "host", "public" to "public address", "relay" to "relay")
+
 /**
- * The path this client reports in its stats (`ClientStats.path`): through the relay over
- * `relay-udp`, `relay-tcp` or `relay-tls` when its own end of the pair is a relay candidate,
- * else `direct`. Only the client can tell the relay's transports apart. Null before ICE has
- * chosen a pair.
+ * `STUN → public address`, `host → host`, `relay`: the selected pair's ends, as the worker sees
+ * them (`link`'s `client_end` and `server_end`). Not WebRTC's candidate types: its view of the
+ * server's end named a public address `host` (SovEmu.Android#194).
  */
-fun clientPath(local: Candidate?): String? {
-    local ?: return null
-    if (!local.relayed) return "direct"
-    val protocol = (local.relayProtocol ?: "udp").lowercase(Locale.ROOT)
-    return "relay-${if (protocol == "tcp" || protocol == "tls") protocol else "udp"}"
+fun pathLabel(link: Protocol.Link?): String? {
+    val client = CLIENT_ENDS[link?.clientEnd] ?: return null
+    val server = SERVER_ENDS[link?.serverEnd] ?: return null
+    return if (client == "relay" && server == "relay") "relay" else "$client → $server"
 }
 
-private val CANDIDATES = mapOf(
-    "host" to "host",
-    "srflx" to "STUN",
-    "prflx" to "STUN",
-    "relay" to "relay",
-)
-
-/** `host → host`, `STUN → host`, `relay → host`: the selected pair's candidate types. */
-fun pairLabel(local: Candidate?, remote: Candidate?): String? {
-    val l = local?.let { CANDIDATES[it.type] } ?: return null
-    val r = remote?.let { CANDIDATES[it.type] } ?: return null
-    return "$l → $r"
-}
-
-/** `UDP`, or `TCP to the relay` / `TLS to the relay` when relayed. */
-fun transportLabel(local: Candidate?): String? {
-    local ?: return null
-    if (local.relayed) {
-        return "${(local.relayProtocol ?: "udp").uppercase(
-            Locale.ROOT,
-        )} to the relay"
-    }
-    return (local.protocol ?: "udp").uppercase(Locale.ROOT)
+/** `UDP`, or `UDP to the relay` / `TCP to the relay`, from the worker's `link.path`. */
+fun transportLabel(path: String): String? = when (path) {
+    "" -> null
+    "relay-udp" -> "UDP to the relay"
+    "relay-tcp" -> "TCP to the relay"
+    else -> "UDP"
 }
 
 /** The loading screen's word for where the player is: `Home network` on `lan`, else `Remote`. */
@@ -94,20 +78,15 @@ fun measuredLabel(link: Protocol.Link?): String {
 }
 
 /**
- * The stats overlay's Network rows: where the link goes and through what (this app's own view,
- * shown with any worker), then what the worker measured before the stream started and
- * estimates now (blank with an older worker).
+ * The stats overlay's Network rows: where the link goes and through what, as the worker sees
+ * it, then what it measured before the stream started and estimates now.
  */
-fun networkRows(
-    local: Candidate?,
-    remote: Candidate?,
-    link: Protocol.Link?,
-    estimateKbps: Int,
-): List<Pair<String, String>> = buildList {
-    networkLabel(link?.path ?: "")?.let { add("Network" to it) }
-    local?.let { add("TURN server" to if (it.relayed) "Yes" else "No") }
-    transportLabel(local)?.let { add("Transport" to it) }
-    pairLabel(local, remote)?.let { add("Path" to it) }
+fun networkRows(link: Protocol.Link?, estimateKbps: Int): List<Pair<String, String>> = buildList {
+    val path = link?.path ?: ""
+    networkLabel(path)?.let { add("Network" to it) }
+    if (path.isNotEmpty()) add("TURN server" to if (path.startsWith("relay")) "Yes" else "No")
+    transportLabel(path)?.let { add("Transport" to it) }
+    pathLabel(link)?.let { add("Path" to it) }
     add("Measured at start" to measuredLabel(link))
     if (link != null && link.done && link.startKbps != 0) {
         add("Started at" to rateLabel(link.startKbps))

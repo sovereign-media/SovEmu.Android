@@ -113,7 +113,7 @@ class ProtocolTest {
         // The stats vector's values, in StreamStats.encode's order.
         val stats = Protocol.parseJson(controlIn("stats")) as Map<*, *>
         val keys = listOf(
-            "fps", "frames_dropped", "decode_ms", "net_rtt_ms", "path", "packets_lost",
+            "fps", "frames_dropped", "decode_ms", "net_rtt_ms", "packets_lost",
             "jitter_ms", "kbps", "width", "height", "input_rtt_p50_ms", "input_rtt_p95_ms",
             "input_to_frame_ms", "estimate_ms",
         )
@@ -166,6 +166,8 @@ class ProtocolTest {
                 elapsedMs = 400,
                 budgetMs = 2000,
                 path = "direct",
+                clientEnd = "nat",
+                serverEnd = "public",
                 estimateKbps = 3000,
             ),
             controlOut("link, probing"),
@@ -176,6 +178,8 @@ class ProtocolTest {
                 elapsedMs = 1250,
                 budgetMs = 2000,
                 path = "relay-udp",
+                clientEnd = "relay",
+                serverEnd = "relay",
                 estimateKbps = 9000,
                 startKbps = 6500,
                 rttMs = 18.5,

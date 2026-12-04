@@ -331,12 +331,7 @@ fun PlayerScreen(
             if (!showStats) continue
             readout = sample.rows() + ("TV game mode" to gameModeState.label) +
                 pipelineRows(s.pipeline.value, sample.decoder, setup) +
-                networkRows(
-                    reading.local,
-                    reading.remote,
-                    s.link.value,
-                    s.pipeline.value?.video?.estimateKbps ?: 0,
-                )
+                networkRows(s.link.value, s.pipeline.value?.video?.estimateKbps ?: 0)
             latencyHistory.add(
                 sample.inputToFrameMs?.toDouble(),
                 sample.estimateMs,
