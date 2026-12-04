@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import media.sovereign.sovemu.ClientEvents
 import media.sovereign.sovemu.Controller
+import media.sovereign.sovemu.LandscapeWhilePlaying
 import media.sovereign.sovemu.Sessions
 import media.sovereign.sovemu.Stream
 import media.sovereign.sovemu.StreamView
@@ -269,6 +270,7 @@ fun PlayerScreen(
     // they are also shown, and echoed to logcat (`adb logcat -s SovEmu.Stats`).
     // Wi-Fi without power saving, for as long as the player is open (the TV's game mode is the
     // whole app's: TvGameMode); whether it is held goes to the worker with the stats.
+    LandscapeWhilePlaying()
     val wifiLock = rememberLowLatencyWifi()
     // Keyed on the stream alone: the overlay's switch only changes what is shown, and restarting
     // the loop would lose the sampler's last reading, costing the worker a second or more of
@@ -440,7 +442,8 @@ fun PlayerScreen(
         if (touchControls && !menuOpen && !controllersOpen && info != null && error == null &&
             !connectionFailed
         ) {
-            TouchController(controller, Modifier.fillMaxSize().safeDrawingPadding())
+            val touchLayout by model.touchLayout.collectAsStateWithLifecycle()
+            TouchController(controller, touchLayout, Modifier.fillMaxSize().safeDrawingPadding())
         }
         // A TV with only its remote: the game cannot be played until a controller connects (the
         // remote never plays). Shown from the start, so there is time to fetch one while it loads.

@@ -110,7 +110,7 @@ private fun Window.preferMinimalPostProcessing(prefer: Boolean) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setPreferMinimalPostProcessing(prefer)
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
