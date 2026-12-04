@@ -345,8 +345,7 @@ fun PairingScreen(
             Text(
                 CODE,
                 color = Color.White,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = SovType.DialogTitle,
             )
             when (state) {
                 PairingUi.Asking -> Text(PairingText.ASKING, color = Sov.Slate400, fontSize = 16.sp)
@@ -412,8 +411,7 @@ private fun PairingCode(state: PairingUi.Showing) {
             Text(
                 state.code.shownUri,
                 color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = SovType.DialogTitle,
             )
             Text(
                 PairingText.ENTER,

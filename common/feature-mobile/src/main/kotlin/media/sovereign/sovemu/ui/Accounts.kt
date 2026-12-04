@@ -87,8 +87,7 @@ fun WhoIsWatchingScreen(
         Text(
             LaunchText.WHO_IS_WATCHING,
             color = Color.White,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
+            style = SovType.ScreenTitleCompact,
             modifier = Modifier.padding(bottom = 24.dp),
         )
         tiles.chunked(columns).forEachIndexed { row, members ->
@@ -348,8 +347,7 @@ private fun RemoveServerConfirm(server: KnownServer, onCancel: () -> Unit, onRem
             Text(
                 server.removeTitle,
                 color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
+                style = SovType.DialogTitle,
             )
             Text(
                 server.removeMessage(LocalClientKind.current),

@@ -24,7 +24,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import media.sovereign.sovemu.core.ControllerText
@@ -57,19 +56,18 @@ fun NoControllerConfirm(onCancel: () -> Unit, onStart: () -> Unit, modifier: Mod
                 .border(1.dp, Sov.Edge, RoundedCornerShape(16.dp))
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
-                .padding(24.dp),
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                LucideIcon(Lucide.Gamepad2, size = 24.dp)
+                LucideIcon(Lucide.Gamepad2)
                 Text(
                     ControllerText.CONFIRM_TITLE,
                     color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = SovType.DialogTitle,
                 )
             }
             Text(ControllerText.CONFIRM_BODY, color = Sov.Slate300, fontSize = 16.sp)

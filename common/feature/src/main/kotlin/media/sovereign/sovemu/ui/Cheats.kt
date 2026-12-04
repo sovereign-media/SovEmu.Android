@@ -33,7 +33,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -159,7 +158,7 @@ fun CheatsPage(
                 large = false,
             )
             message?.let {
-                Text(it, color = Sov.Red300, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
+                Text(it, color = Sov.Red300, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
             }
         }
     }
@@ -187,8 +186,7 @@ private fun CheatRow(cheat: Cheat, modifier: Modifier, onToggle: () -> Unit) {
                     cheat.code
                 },
                 color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = SovType.RowLabel,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

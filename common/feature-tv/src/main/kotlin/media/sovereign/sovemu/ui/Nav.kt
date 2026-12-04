@@ -288,14 +288,7 @@ private fun SystemsMenu(
                 )
             }
             for ((maker, group) in groups) {
-                Text(
-                    maker.uppercase(),
-                    color = Sov.Slate500,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
-                )
+                Eyebrow(maker, Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp))
                 for (s in group) {
                     MenuRow(s.name, onClick = {
                         expanded = false
@@ -324,15 +317,8 @@ private fun Menu(
         minWidth = 208.dp,
         maxHeight = 480.dp,
     ) {
-        Text(
-            heading.uppercase(),
-            color = Sov.Slate500,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.sp,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-        )
-        HorizontalDivider(color = Sov.Edge)
+        Eyebrow(heading, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
+        HorizontalDivider(color = Sov.Hairline)
         content()
     }
 }

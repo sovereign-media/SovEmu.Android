@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,8 +45,7 @@ fun Unreachable(
             Text(
                 "Can't reach the server",
                 color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
+                style = SovType.DialogTitle,
             )
             Text(server, color = Sov.Slate300, fontSize = 15.sp, textAlign = TextAlign.Center)
             Text(message, color = Sov.Red300, fontSize = 14.sp, textAlign = TextAlign.Center)

@@ -130,7 +130,7 @@ internal fun InGameMenu(
                 .border(1.dp, Sov.Edge, RoundedCornerShape(16.dp))
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
-                .padding(12.dp),
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             // The game's badge and title are the overlay's, bottom left: a page names itself.
@@ -191,7 +191,7 @@ internal fun InGameMenu(
                             .padding(vertical = 4.dp)
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(Sov.Edge),
+                            .background(Sov.Hairline),
                     )
                     MenuItem("Quit game", Lucide.LogOut, onClick = onQuit)
                 }
@@ -341,13 +341,13 @@ internal fun MenuItem(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (icon != null) {
-            LucideIcon(icon, tint = if (focused) Color.White else Sov.Slate400, size = 18.dp)
+            LucideIcon(icon, tint = if (focused) Color.White else Sov.Slate400, size = 20.dp)
         } else {
             Box(Modifier.size(18.dp))
         }
         Column(Modifier.padding(vertical = if (detail != null) 6.dp else 0.dp)) {
             Text(label, color = Color.White, fontSize = 16.sp)
-            if (detail != null) Text(detail, color = Sov.Slate400, fontSize = 12.sp)
+            if (detail != null) Text(detail, color = Sov.Slate400, style = SovType.RowHint)
         }
     }
 }

@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -436,6 +437,41 @@ fun SystemBadge(
         .background(colour)
         .padding(horizontal = if (large) 10.dp else 8.dp, vertical = if (large) 4.dp else 2.dp),
 )
+
+/**
+ * The app's text styles, by role: a screen picks the role, not a size. The platform's own sans
+ * (Roboto), as the web uses the system's. Display text (a game panel's title, the hero, an art
+ * tile's stand-in) keeps its own size.
+ */
+object SovType {
+    /** A TV screen's title ("Account", a system's name). */
+    val ScreenTitle = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold)
+
+    /** A phone's or tablet's screen title. */
+    val ScreenTitleCompact = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold)
+
+    /** A question's, a sheet's or a sign-in card's title ("Quit SovEmu?"). */
+    val DialogTitle = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold)
+
+    /** A drawer's or a panel's heading ("Filters", "Settings"). */
+    val PanelTitle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+
+    /** A list or settings row's label. */
+    val RowLabel = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+
+    /** The line under a row's label. */
+    val RowHint = TextStyle(fontSize = 13.sp, lineHeight = 20.sp)
+
+    /** Running text: a description, a help line. */
+    val Body = TextStyle(fontSize = 14.sp, lineHeight = 21.sp)
+
+    /** A card's caption under its title, a value beside a label. */
+    val Caption = TextStyle(fontSize = 12.sp, lineHeight = 18.sp)
+}
+
+/** A page's side margin: 32dp on a TV or a tablet, 16dp on a phone (the screen is narrow). */
+@Composable
+fun pageEdge(): Dp = if (LocalForm.current.wide) 32.dp else 16.dp
 
 /** A row's title with its icon ("Continue playing"). */
 @Composable

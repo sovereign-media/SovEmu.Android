@@ -359,8 +359,7 @@ private fun Header(
             Text(
                 system.name,
                 color = Color.White,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
+                style = SovType.ScreenTitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),

@@ -24,9 +24,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * Back on the root screen asks to quit. Navigation 3's `NavDisplay` handles Back only while it has
@@ -65,14 +63,13 @@ fun QuitConfirm(onStay: () -> Unit, onQuit: () -> Unit, modifier: Modifier = Mod
                 .border(1.dp, Sov.Edge, RoundedCornerShape(16.dp))
                 .focusProperties { onExit = { cancelFocusChange() } }
                 .focusGroup()
-                .padding(24.dp),
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Text(
                 "Quit SovEmu?",
                 color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
+                style = SovType.DialogTitle,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SovButton("Stay", onStay, Modifier.focusRequester(stay))

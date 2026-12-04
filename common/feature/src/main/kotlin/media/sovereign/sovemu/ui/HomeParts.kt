@@ -65,11 +65,12 @@ fun HomeRow(
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 ) {
     Column(modifier) {
-        SectionTitle(title, icon, Modifier.padding(horizontal = 32.dp).padding(bottom = 4.dp))
+        val edge = pageEdge()
+        SectionTitle(title, icon, Modifier.padding(horizontal = edge).padding(bottom = 4.dp))
         LazyRow(
             Modifier.fillMaxWidth().focusRestorer(),
             state = state,
-            contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = edge, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             content = content,
         )
