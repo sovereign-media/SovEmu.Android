@@ -438,7 +438,9 @@ fun PlayerScreen(
             !connectionFailed
         ) {
             val touchLayout by model.touchLayout.collectAsStateWithLifecycle()
-            TouchController(controller, touchLayout, Modifier.fillMaxSize().safeDrawingPadding())
+            // The whole screen: the clusters sit in its corners, clear of the camera's band
+            // (mid-edge) and with the system bars hidden while playing (LandscapeWhilePlaying).
+            TouchController(controller, touchLayout, Modifier.fillMaxSize())
         }
         // A TV with only its remote: the game cannot be played until a controller connects (the
         // remote never plays). Shown from the start, so there is time to fetch one while it loads.
