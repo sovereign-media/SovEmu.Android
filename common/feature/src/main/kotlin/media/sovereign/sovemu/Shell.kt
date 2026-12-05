@@ -104,6 +104,11 @@ sealed interface Route {
     data object Accounts : Route {
         override val key = "accounts"
     }
+
+    /** *Connection test*, from the Account screen: a game's connection without the game. */
+    data object ConnectionTest : Route {
+        override val key = "connection-test"
+    }
 }
 
 /** The player's [Start] for a link's. */
@@ -312,6 +317,7 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
             accounts = { push(Route.Accounts) },
             controllers = { push(Route.Controllers) },
             displayFilters = { push(Route.DisplayFilters) },
+            connectionTest = { push(Route.ConnectionTest) },
         )
     }
 

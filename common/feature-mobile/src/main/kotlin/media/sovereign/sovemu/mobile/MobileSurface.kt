@@ -13,6 +13,8 @@ import media.sovereign.sovemu.Surface
 import media.sovereign.sovemu.sharedRoutes
 import media.sovereign.sovemu.ui.AccountScreen
 import media.sovereign.sovemu.ui.AccountViewModel
+import media.sovereign.sovemu.ui.ConnectionTestScreen
+import media.sovereign.sovemu.ui.ConnectionTestViewModel
 import media.sovereign.sovemu.ui.HomeScreen
 import media.sovereign.sovemu.ui.HomeViewModel
 import media.sovereign.sovemu.ui.LaunchPage
@@ -61,6 +63,13 @@ object MobileSurface : Surface {
                     approve = signInTv::approve,
                     onDone = app.pop,
                 )
+            }
+        }
+        entry<Route.ConnectionTest>({ it.key }) {
+            NavFrame(Section.Account, nav, user, systems) {
+                val test = hiltViewModel<ConnectionTestViewModel>()
+                val state by test.state.collectAsStateWithLifecycle()
+                ConnectionTestScreen(state, onRun = test::run)
             }
         }
         entry<Route.Account>({ it.key }) {

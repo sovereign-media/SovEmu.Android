@@ -67,6 +67,9 @@ object AccountText {
     const val CONTROLLERS_HINT = "Map buttons for each system."
     const val DISPLAY_FILTERS = "Display filters"
     const val DISPLAY_FILTERS_HINT = "Scanlines and screen shaders for each system."
+    const val CONNECTION_TEST = "Connection test"
+    const val CONNECTION_TEST_HINT =
+        "How fast a game's stream reaches this device, and by which path."
 
     private val DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
     private val SERVER_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")

@@ -461,3 +461,15 @@ query Account {
     startedAt
   }
 }
+
+# The connection test (SovEmu#395): the STUN servers and the relay, outside a game's start.
+query ConnectionTestServers {
+  clientConfig {
+    iceServers
+  }
+}
+
+# The connection test's offer; the answer comes from a peer on a free game port.
+mutation TestConnection($sdp: String!) {
+  testConnection(sdp: $sdp)
+}

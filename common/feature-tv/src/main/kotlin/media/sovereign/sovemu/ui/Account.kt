@@ -56,6 +56,7 @@ private const val SIGN_OUT = "account:sign-out"
 private const val MUSIC = "account:music"
 private const val CONTROLLERS = "account:controllers"
 private const val DISPLAY_FILTERS = "account:display-filters"
+private const val CONNECTION_TEST = "account:connection-test"
 
 /** The facts panel's widest, beside the identity column. */
 private val FACTS_WIDTH = 760.dp
@@ -67,7 +68,8 @@ private val SETTINGS_WIDTH = 640.dp
  * The Account screen: *Account* on the wordmark's line with its *Profile* and *Settings* tabs,
  * then the selected tab's content, centred under them: the identity column and the facts on
  * Profile, the settings panel alone on Settings. The tab and the focus are kept with the screen,
- * so Back from *Controllers* or *Display filters* lands on the row that opened it.
+ * so Back from *Controllers*, *Display filters* or *Connection test* lands on the row that opened
+ * it.
  *
  * The D-pad: Down from the tabs enters the pane (the first identity button on Profile, whose
  * facts only read; the first setting on Settings); Up from the top of the pane goes to the
@@ -184,9 +186,16 @@ fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Mod
                         AccountText.DISPLAY_FILTERS,
                         AccountText.DISPLAY_FILTERS_HINT,
                         onClick = nav.displayFilters,
+                        modifier = edge.remembersFocus(memory, DISPLAY_FILTERS),
+                    ) { Chevron() }
+                    SettingRow(
+                        Lucide.Gauge,
+                        AccountText.CONNECTION_TEST,
+                        AccountText.CONNECTION_TEST_HINT,
+                        onClick = nav.connectionTest,
                         modifier = edge
                             .focusProperties { down = FocusRequester.Cancel }
-                            .remembersFocus(memory, DISPLAY_FILTERS),
+                            .remembersFocus(memory, CONNECTION_TEST),
                     ) { Chevron() }
                 }
             }

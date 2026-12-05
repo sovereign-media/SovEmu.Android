@@ -79,6 +79,7 @@ object Sov {
     val Red700 = Color(0xFFB91C1C)
     val Amber200 = Color(0xFFFDE68A)
     val Amber500 = Color(0xFFF59E0B)
+    val Emerald400 = Color(0xFF34D399)
     val Blue900 = Color(0xFF1E3A8A)
 
     // The roles: one value each, so a screen never picks its own grey or alpha. Muted text is
