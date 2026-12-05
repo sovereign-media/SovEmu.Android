@@ -22,7 +22,7 @@ class Nav(
     val account: () -> Unit = {},
     /** *Sign in a TV*: approve a TV's code with this sign-in (phones and tablets). */
     val signInTv: () -> Unit = {},
-    /** *Change user or server*: *Who's watching?*, with *Choose a server* one step on. */
+    /** *Change user or server*: *Who's playing?*, with *Choose a server* one step on. */
     val accounts: () -> Unit = {},
     /** *Controllers*: every controller's player and buttons, for any system. */
     val controllers: () -> Unit = {},

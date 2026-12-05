@@ -28,7 +28,7 @@ sealed interface AuthState {
      */
     data class Authenticated(val accountId: String) : AuthState
 
-    /** Accounts are stored and none is active: *Who's watching?* is up. Nothing refreshes. */
+    /** Accounts are stored and none is active: *Who's playing?* is up. Nothing refreshes. */
     data object Choosing : AuthState
 
     /**

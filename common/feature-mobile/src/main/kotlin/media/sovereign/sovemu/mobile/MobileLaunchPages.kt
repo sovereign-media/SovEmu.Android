@@ -9,7 +9,7 @@ import media.sovereign.sovemu.ui.CustomHeadersScreen
 import media.sovereign.sovemu.ui.LaunchPages
 import media.sovereign.sovemu.ui.LoginScreen
 import media.sovereign.sovemu.ui.LoginViewModel
-import media.sovereign.sovemu.ui.WhoIsWatchingScreen
+import media.sovereign.sovemu.ui.WhoIsPlayingScreen
 
 /** The phone app's account screens: for touch, sign-in through the browser or a code. */
 object MobileLaunchPages : LaunchPages {
@@ -22,7 +22,7 @@ object MobileLaunchPages : LaunchPages {
         onChangeServer: () -> Unit,
         focusOn: String?,
         current: String?,
-    ) = WhoIsWatchingScreen(
+    ) = WhoIsPlayingScreen(
         accounts,
         server,
         onChoose,

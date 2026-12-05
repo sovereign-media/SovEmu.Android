@@ -101,7 +101,7 @@ sealed interface Route {
         override val key = "display-filters"
     }
 
-    /** *Change user or server*, from the Account screen: *Who's watching?* over the app. */
+    /** *Change user or server*, from the Account screen: *Who's playing?* over the app. */
     data object Accounts : Route {
         override val key = "accounts"
     }
@@ -217,7 +217,7 @@ interface Surface {
     @Composable
     fun Host(content: @Composable () -> Unit)
 
-    /** The screens while nobody is signed in: [start]'s pages (sign-in, *Who's watching?*). */
+    /** The screens while nobody is signed in: [start]'s pages (sign-in, *Who's playing?*). */
     @Composable
     fun SignedOut(shell: Shell, start: List<LaunchPage>)
 
@@ -268,7 +268,7 @@ fun SovEmuApp(shell: Shell, surface: Surface): Unit = with(shell) {
     TvGameMode()
     if (account == null) {
         SideEffect { showing(playing = false, music = musicOn) }
-        // Who's watching, the sign-in form, or Choose a server: started again whenever the
+        // Who's playing, the sign-in form, or Choose a server: started again whenever the
         // session moves (a server change, a sign-in ending).
         key(auth) { surface.SignedOut(shell, LaunchPage.start(auth, api)) }
         return

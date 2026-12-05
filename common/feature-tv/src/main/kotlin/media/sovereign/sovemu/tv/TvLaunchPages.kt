@@ -9,7 +9,7 @@ import media.sovereign.sovemu.ui.CustomHeadersScreen
 import media.sovereign.sovemu.ui.LaunchPages
 import media.sovereign.sovemu.ui.LoginScreen
 import media.sovereign.sovemu.ui.LoginViewModel
-import media.sovereign.sovemu.ui.WhoIsWatchingScreen
+import media.sovereign.sovemu.ui.WhoIsPlayingScreen
 
 /** The TV apps' account screens: tiles for a D-pad, the TV's keyboard, sign-in by code or password. */
 object TvLaunchPages : LaunchPages {
@@ -22,7 +22,7 @@ object TvLaunchPages : LaunchPages {
         onChangeServer: () -> Unit,
         focusOn: String?,
         current: String?,
-    ) = WhoIsWatchingScreen(
+    ) = WhoIsPlayingScreen(
         accounts,
         server,
         onChoose,

@@ -111,7 +111,7 @@ enum class LaunchAccounts {
     /** One: straight to Home as it, as a single-account install always did. */
     Restore,
 
-    /** Two or more: *Who's watching?*, with no token request until someone is chosen. */
+    /** Two or more: *Who's playing?*, with no token request until someone is chosen. */
     Picker,
     ;
 

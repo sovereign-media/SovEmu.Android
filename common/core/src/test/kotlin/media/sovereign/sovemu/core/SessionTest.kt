@@ -83,7 +83,7 @@ class SessionTest {
     }
 
     @Test
-    fun twoPeopleStaySignedInAndALaunchAsksWhoIsWatching() = runBlocking {
+    fun twoPeopleStaySignedInAndALaunchAsksWhoIsPlaying() = runBlocking {
         signIn("ada", "7")
         signIn("ben", "8")
         assertEquals(listOf("ada", "ben"), session.accountsHere().map { it.userName })

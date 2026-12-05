@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** *Who's watching?* and *Choose a server*, on a TV. */
+/** *Who's playing?* and *Choose a server*, on a TV. */
 @OptIn(ExperimentalTestApi::class)
 @Config(qualifiers = "w960dp-h540dp")
 @RunWith(RobolectricTestRunner::class)
@@ -41,7 +41,7 @@ class AccountsScreensTest {
         chosen: MutableList<String> = mutableListOf(),
     ) = rule.setContent {
         TestApp {
-            WhoIsWatchingScreen(
+            WhoIsPlayingScreen(
                 accounts,
                 server = "http://tv.local",
                 onChoose = { chosen += it.id },
