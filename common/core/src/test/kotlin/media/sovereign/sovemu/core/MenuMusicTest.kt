@@ -102,4 +102,30 @@ class MenuMusicTest {
             },
         )
     }
+
+    @Test
+    fun theVolumeStartsAtThreeQuarters() {
+        assertEquals(0.75f, MusicVolume.DEFAULT)
+        assertEquals("75%", MusicVolume.label(MusicVolume.DEFAULT))
+    }
+
+    @Test
+    fun theVolumeMovesOnTheStepsGridAndStopsAtTheEnds() {
+        assertEquals(0.8f, MusicVolume.step(0.75f, 1), 1e-6f)
+        assertEquals(0.7f, MusicVolume.step(0.75f, -1), 1e-6f)
+        // Off the grid (a slider dragged), it lands on the nearest step.
+        assertEquals(0.35f, MusicVolume.step(0.337f, 0), 1e-6f)
+        assertEquals(0f, MusicVolume.step(0.05f, -3), 0f)
+        assertEquals(1f, MusicVolume.step(0.95f, 4), 0f)
+        assertEquals("0%", MusicVolume.label(MusicVolume.step(0f, -1)))
+        assertEquals("100%", MusicVolume.label(MusicVolume.step(1f, 1)))
+    }
+
+    @Test
+    fun anUnusableVolumeIsTheDefaultOrTheNearestEnd() {
+        assertEquals(MusicVolume.DEFAULT, MusicVolume.clamp(Float.NaN))
+        assertEquals(0f, MusicVolume.clamp(-0.2f))
+        assertEquals(1f, MusicVolume.clamp(3f))
+        assertEquals(0.4f, MusicVolume.clamp(0.4f))
+    }
 }

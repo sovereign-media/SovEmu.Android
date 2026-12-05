@@ -47,7 +47,8 @@ class AccountScreenTest {
     /** The Account screen is on the stack's top (false: *Controllers* is over it). */
     private var showing by mutableStateOf(true)
     private var controllers = 0
-    private var music = true
+    private var music by mutableStateOf(true)
+    private var volume by mutableStateOf(0.75f)
 
     private val nav = Nav(
         home = {},
@@ -55,6 +56,8 @@ class AccountScreenTest {
         system = {},
         music = { music },
         toggleMusic = { music = !music },
+        musicVolume = { volume },
+        setMusicVolume = { volume = it },
         signOut = {},
         controllers = {
             controllers++
@@ -182,9 +185,46 @@ class AccountScreenTest {
         press("Right")
         assertFocused("Music")
         press("Down")
+        assertFocused("Music volume")
+        press("Down")
         assertFocused("Controllers")
         press("Left")
         assertFocused("Dock")
+    }
+
+    /** Left and right move the volume in 5% steps and keep the row; up and down leave it. */
+    @Test
+    fun leftAndRightMoveTheVolumeAndKeepTheRow() {
+        show()
+        rule.waitForIdle()
+        openSettings()
+        press("Down", "Down")
+        assertFocused("Music volume")
+        assertFocused("75%")
+        press("Left")
+        assertEquals(0.7f, volume, 0.001f)
+        assertFocused("70%")
+        press("Right", "Right")
+        assertEquals(0.8f, volume, 0.001f)
+        assertFocused("80%")
+        press("Up")
+        assertFocused("Music")
+        press("Down", "Down")
+        assertFocused("Controllers")
+        press("Up")
+        assertFocused("Music volume")
+    }
+
+    /** With music off there is no volume: Down from Music is Controllers. */
+    @Test
+    fun noVolumeWhileMusicIsOff() {
+        music = false
+        show()
+        rule.waitForIdle()
+        openSettings()
+        rule.onAllNodesWithText("Music volume").assertCountEquals(0)
+        press("Down", "Down")
+        assertFocused("Controllers")
     }
 
     /** A on Music switches it; the row keeps the focus. */
@@ -203,7 +243,7 @@ class AccountScreenTest {
         show(withDock = false)
         rule.waitForIdle()
         openSettings()
-        press("Down", "Down")
+        press("Down", "Down", "Down")
         assertFocused("Controllers")
         press("Left")
         assertFocused("Controllers")
@@ -214,7 +254,7 @@ class AccountScreenTest {
         show()
         rule.waitForIdle()
         openSettings()
-        press("Down", "Down")
+        press("Down", "Down", "Down")
         assertFocused("Controllers")
         press("Enter")
         assertEquals(1, controllers)

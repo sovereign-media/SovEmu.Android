@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
@@ -34,12 +36,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import media.sovereign.sovemu.core.AccountText
 import media.sovereign.sovemu.core.LaunchText
+import media.sovereign.sovemu.core.MusicVolume
 import media.sovereign.sovemu.core.ProfileFacts
 import media.sovereign.sovemu.core.TvSignIn
 
@@ -129,6 +135,7 @@ fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Mod
                                 colors = SwitchDefaults.colors(checkedTrackColor = Sov.Accent),
                             )
                         }
+                        if (nav.music()) VolumeRow(nav.musicVolume(), nav.setMusicVolume)
                         SettingRow(
                             Lucide.Gamepad2,
                             AccountText.CONTROLLERS,
@@ -280,6 +287,34 @@ private fun SettingRow(
         Text(hint, color = Sov.Slate400, style = SovType.RowHint)
     }
     control()
+}
+
+/** The music's volume, under its switch while music is on: a slider in 5% steps, and the value. */
+@Composable
+private fun VolumeRow(volume: Float, onChange: (Float) -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LucideIcon(Lucide.Volume2, tint = Sov.Slate400, size = 20.dp)
+        Column(Modifier.weight(1f)) {
+            Text(AccountText.MUSIC_VOLUME, color = Color.White, style = SovType.RowLabel)
+            Text(AccountText.MUSIC_VOLUME_HINT, color = Sov.Slate400, style = SovType.RowHint)
+        }
+        Text(MusicVolume.label(volume), color = Sov.Slate200, style = SovType.RowLabel)
+    }
+    Slider(
+        value = volume,
+        onValueChange = { onChange(MusicVolume.step(it, 0)) },
+        valueRange = 0f..1f,
+        steps = (1 / MusicVolume.STEP).roundToInt() - 1,
+        colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Sov.Accent),
+        modifier = Modifier
+            .padding(start = 32.dp)
+            .semantics { contentDescription = AccountText.MUSIC_VOLUME },
+    )
 }
 
 /** A setting's value, in a quiet pill: pressing the row moves it on. */

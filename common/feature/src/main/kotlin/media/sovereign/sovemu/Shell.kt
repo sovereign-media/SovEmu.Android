@@ -41,6 +41,7 @@ import media.sovereign.sovemu.core.LinkPlan
 import media.sovereign.sovemu.core.LinkStart
 import media.sovereign.sovemu.core.LinkStep
 import media.sovereign.sovemu.core.MenuTrack
+import media.sovereign.sovemu.core.MusicVolume
 import media.sovereign.sovemu.core.SystemSummary
 import media.sovereign.sovemu.core.User
 import media.sovereign.sovemu.core.attempt
@@ -151,6 +152,10 @@ class Shell(
     val quit: () -> Unit,
     /** Tells the player something briefly, over whatever is on screen (a link that failed). */
     val say: (String) -> Unit = {},
+    /** Whether music plays before the player chooses: the TV apps'. */
+    musicByDefault: Boolean = false,
+    /** The music's volume changed: heard at once. */
+    private val onMusicVolume: (Float) -> Unit = {},
 ) {
     /**
      * A deep link waiting to be opened: by the signed-in app, once someone is signed in on its
@@ -159,7 +164,17 @@ class Shell(
     var pendingLink by mutableStateOf<DeepLink?>(null)
 
     /** The menus' music. */
-    var musicOn by mutableStateOf(settings.music)
+    var musicOn by mutableStateOf(settings.music(musicByDefault))
+
+    /** Its volume, 0 to 1. */
+    var musicVolume by mutableStateOf(settings.musicVolume)
+        private set
+
+    fun changeMusicVolume(volume: Float) {
+        musicVolume = MusicVolume.clamp(volume)
+        settings.musicVolume = musicVolume
+        onMusicVolume(musicVolume)
+    }
 
     /** A game is paused (its menu is open): the screen need not stay on. */
     var gamePaused by mutableStateOf(false)
@@ -306,8 +321,10 @@ private fun SignedIn(shell: Shell, surface: Surface): Unit = with(shell) {
             music = { musicOn },
             toggleMusic = {
                 musicOn = !musicOn
-                settings.music = musicOn
+                settings.setMusic(musicOn)
             },
+            musicVolume = { musicVolume },
+            setMusicVolume = ::changeMusicVolume,
             signOut = {
                 // The revoke is sent without waiting: this works with the server down.
                 scope.launch { api.signOut() }

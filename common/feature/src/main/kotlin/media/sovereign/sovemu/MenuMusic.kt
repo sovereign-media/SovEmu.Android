@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import media.sovereign.sovemu.core.MenuTrack
 import media.sovereign.sovemu.core.MenuTracks
+import media.sovereign.sovemu.core.MusicVolume
 import media.sovereign.sovemu.core.attempt
 import media.sovereign.sovemu.core.played
 import media.sovereign.sovemu.core.spacedShuffle
@@ -92,6 +93,15 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
 
     /** Tracks that failed in a row: once every one has, the music waits for the list again. */
     private var failures = 0
+
+    /** The player's chosen volume, 0 to 1: heard at once while a track plays. */
+    var volume: Float = MusicVolume.DEFAULT
+        set(value) {
+            field = MusicVolume.clamp(value)
+            if (!wanted || built == null) return
+            fade?.cancel()
+            player.volume = field
+        }
 
     /** Whether the menus want music now: fades in or out to match. */
     fun play(on: Boolean) {
@@ -167,7 +177,7 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
         if (player.mediaItemCount == 0) return
         if (player.playbackState == Player.STATE_IDLE) player.prepare()
         player.play()
-        fadeTo(VOLUME)
+        fadeTo(volume)
     }
 
     /**
@@ -255,8 +265,6 @@ class MenuMusic(context: Context, private val api: SovEmuApi, private val scope:
     private companion object {
         const val RECENT_KEY = "menuMusicRecent"
 
-        /** Under the menus' sounds and a TV's usual volume: background, not foreground. */
-        const val VOLUME = 0.5f
         const val FADE_MS = 600L
     }
 }

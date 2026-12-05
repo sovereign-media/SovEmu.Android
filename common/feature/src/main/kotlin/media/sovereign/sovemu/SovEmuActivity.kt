@@ -154,7 +154,7 @@ abstract class SovEmuActivity : ComponentActivity() {
         controller.usbRumble = usbPads::rumble
         usbPads.start()
         presence = InputPresence(this, controller, tv)
-        music = MenuMusic(this, api, lifecycleScope)
+        music = MenuMusic(this, api, lifecycleScope).apply { volume = settings.musicVolume }
         shell = Shell(
             settings, api, store, controller, presence, lifecycleScope,
             onMusic = ::updateMusic,
@@ -167,6 +167,8 @@ abstract class SovEmuActivity : ComponentActivity() {
             },
             quit = ::finish,
             say = ::say,
+            musicByDefault = tv,
+            onMusicVolume = { music.volume = it },
         )
         // Each new track named in a toast at the top left.
         music.onTrack = { shell.trackStarted(it) }
