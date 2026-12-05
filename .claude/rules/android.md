@@ -74,7 +74,7 @@ A module depends only on those below it; the graph is in `settings.gradle.kts`.
   until someone is chosen (`LaunchAccounts`). A token goes only to the server that issued it.
   A refused refresh removes only that account (`AuthState.Expired`); a network failure never
   signs anyone out. Sign-out revokes without waiting and lands as a launch does.
-- **The account screens** (`ui/Launch.kt`, `ui/Accounts.kt`) are Sovereign's: *Who's watching?*
+- **The account screens** (`ui/Launch.kt`, `ui/Accounts.kt`) are Sovereign's: *Who's playing?*
   (a tile per account here, `Add user`, *Change server*), *Choose a server* (remove asks first,
   naming who it signs out) and the sign-in form, one stack shown whenever nobody is active, and
   pushed over the app by the Account screen's *Change user or server*. The picker returns after an

@@ -36,7 +36,7 @@ import media.sovereign.sovemu.core.ServerMove
 import media.sovereign.sovemu.core.SignInFlow
 import media.sovereign.sovemu.core.StoredAccount
 
-/** What *Who's watching?* draws. */
+/** What *Who's playing?* draws. */
 data class AccountPickerUiState(
     /** This server's accounts, in the order they were added. */
     val accounts: List<StoredAccount> = emptyList(),
@@ -47,7 +47,7 @@ data class AccountPickerUiState(
     val lastUsedId: String? = null,
 )
 
-/** *Who's watching?*, as Sovereign.Android's: this server's accounts, and choosing one. */
+/** *Who's playing?*, as Sovereign.Android's: this server's accounts, and choosing one. */
 @HiltViewModel
 class AccountPickerViewModel @Inject constructor(private val api: SovEmuApi, settings: Settings) :
     ViewModel() {

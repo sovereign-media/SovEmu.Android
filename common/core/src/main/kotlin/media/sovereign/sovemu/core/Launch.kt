@@ -4,9 +4,12 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-/** The words *Who's watching?* and its neighbours use, as Sovereign.Android's. */
+/**
+ * The words *Who's playing?* and its neighbours use, as Sovereign.Android's, except the title:
+ * here people play.
+ */
 object LaunchText {
-    const val WHO_IS_WATCHING = "Who's watching?"
+    const val WHO_IS_PLAYING = "Who's playing?"
     const val ADD_USER = "Add user"
 
     /** The Account screen's way into the picker: it stands for switching user and server. */
@@ -27,7 +30,7 @@ object LaunchText {
 }
 
 /**
- * Whether the app shows *Who's watching?* as it comes back to the foreground, as Sovereign's:
+ * Whether the app shows *Who's playing?* as it comes back to the foreground, as Sovereign's:
  * an app left in the background keeps running for hours, so a picker shown only at launch would
  * almost never show, and whoever picks up the remote next would carry on as whoever used it
  * last. [backgroundedAt] and [now] are a monotonic clock (ms, counting deep sleep); fewer than

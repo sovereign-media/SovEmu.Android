@@ -45,7 +45,7 @@ import media.sovereign.sovemu.core.StoredAccount
 import media.sovereign.sovemu.core.pickerFocusMoves
 
 /**
- * *Who's watching?*, as Sovereign.Android's: a tile per account signed in on this device for
+ * *Who's playing?*, as Sovereign.Android's: a tile per account signed in on this device for
  * this server, then `Add user` (hidden at [StoredAccount.MAX_PER_SERVER]), three to a row, each
  * row centred. Under them *Change server*, with the server beside it, opens *Choose a server*.
  *
@@ -56,7 +56,7 @@ import media.sovereign.sovemu.core.pickerFocusMoves
  * *Change server*, and Up from it returns to the tile it came from.
  */
 @Composable
-fun WhoIsWatchingScreen(
+fun WhoIsPlayingScreen(
     accounts: List<StoredAccount>,
     server: String,
     onChoose: (StoredAccount) -> Unit,
@@ -85,7 +85,7 @@ fun WhoIsWatchingScreen(
 
     LaunchBackdrop(modifier) {
         Text(
-            LaunchText.WHO_IS_WATCHING,
+            LaunchText.WHO_IS_PLAYING,
             color = Color.White,
             style = SovType.ScreenTitle,
             modifier = Modifier.padding(bottom = 24.dp),

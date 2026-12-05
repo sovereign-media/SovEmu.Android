@@ -33,7 +33,7 @@ import media.sovereign.sovemu.core.attempt
 
 /** A page of the account screens. */
 sealed interface LaunchPage {
-    /** *Who's watching?* */
+    /** *Who's playing?* */
     data object Picker : LaunchPage
 
     /** *Choose a server*. */
@@ -94,7 +94,7 @@ sealed interface LaunchPage {
 }
 
 /**
- * The account screens, as Sovereign.Android's: *Who's watching?*, *Choose a server* and the
+ * The account screens, as Sovereign.Android's: *Who's playing?*, *Choose a server* and the
  * sign-in form, each over the last; Back goes down the stack. Each page is a Navigation 3 entry
  * with its own saved state and ViewModel ([AccountPickerViewModel], [ChooseServerViewModel],
  * [CustomHeadersViewModel], [LoginViewModel]), kept in a store that goes with these screens.
@@ -234,7 +234,7 @@ fun LaunchScreens(
  * ViewModels: the TV apps' (`:common:feature-tv`) and the phone app's (`:common:feature-mobile`).
  */
 interface LaunchPages {
-    /** *Who's watching?* */
+    /** *Who's playing?* */
     @Composable
     fun Picker(
         accounts: List<StoredAccount>,
