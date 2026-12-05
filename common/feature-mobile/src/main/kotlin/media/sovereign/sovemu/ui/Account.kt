@@ -141,6 +141,12 @@ fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Mod
                             AccountText.DISPLAY_FILTERS_HINT,
                             nav.displayFilters,
                         ) { Chevron() }
+                        SettingRow(
+                            Lucide.Gauge,
+                            AccountText.CONNECTION_TEST,
+                            AccountText.CONNECTION_TEST_HINT,
+                            nav.connectionTest,
+                        ) { Chevron() }
                     }
                 }
             }

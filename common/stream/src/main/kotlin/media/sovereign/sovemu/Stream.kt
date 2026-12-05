@@ -449,9 +449,16 @@ class Stream(
     private fun controlReceived(text: String) {
         when (val message = Protocol.decodeControl(text)) {
             is Protocol.Link -> _link.value = message
+
             is Protocol.Pipeline -> _pipeline.value = message
+
             is Protocol.Loading -> _loading.value = message
+
             is Protocol.Notice -> _notices.tryEmit(message)
+
+            // The connection test's alone: never sent in a game.
+            is Protocol.TestResult -> Unit
+
             null -> unknown("control ${text.take(40)}")
         }
     }
@@ -685,7 +692,7 @@ class Stream(
     }
 }
 
-private open class SdpAdapter : SdpObserver {
+internal open class SdpAdapter : SdpObserver {
     override fun onCreateSuccess(sdp: SessionDescription) {}
     override fun onSetSuccess() {}
     override fun onCreateFailure(error: String?) {}

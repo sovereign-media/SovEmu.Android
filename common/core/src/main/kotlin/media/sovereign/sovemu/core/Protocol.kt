@@ -291,6 +291,13 @@ object Protocol {
     data class Notice(val kind: String = "", val line: String = "") : Control
 
     /**
+     * The connection test's verdict (`test_result`, SovEmu's docs/GAMEPLAY.md section 9): what the
+     * check found means for a game, as the server judges it. Shown as it is; [level] (`good`,
+     * `limited`, `slow`) picks the icon and nothing else.
+     */
+    data class TestResult(val level: String = "", val line: String = "") : Control
+
+    /**
      * Decodes a message from the worker on the control channel, or returns null for anything
      * else: a kind this app does not know (a newer worker's), or what is not a JSON object.
      */
@@ -310,6 +317,10 @@ object Protocol {
             )
 
             "notice" -> Notice(m["kind"].str(), m["line"].str())
+
+            // A verdict with nothing to say is not one.
+            "test_result" -> m["line"].str().takeIf { it.isNotEmpty() }
+                ?.let { TestResult(m["level"].str(), it) }
 
             else -> null
         }

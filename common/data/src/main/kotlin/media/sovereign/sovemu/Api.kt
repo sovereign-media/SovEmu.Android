@@ -40,6 +40,7 @@ import media.sovereign.sovemu.core.GameDecoration
 import media.sovereign.sovemu.core.GamePatch
 import media.sovereign.sovemu.core.HomeCollection
 import media.sovereign.sovemu.core.HomeFeed
+import media.sovereign.sovemu.core.IceServer
 import media.sovereign.sovemu.core.KeyValue
 import media.sovereign.sovemu.core.MenuTrack
 import media.sovereign.sovemu.core.OAuthException
@@ -65,6 +66,7 @@ import media.sovereign.sovemu.core.graphql.BackgroundQuery
 import media.sovereign.sovemu.core.graphql.BeginSessionMutation
 import media.sovereign.sovemu.core.graphql.CheatsQuery
 import media.sovereign.sovemu.core.graphql.CollectionChoicesQuery
+import media.sovereign.sovemu.core.graphql.ConnectionTestServersQuery
 import media.sovereign.sovemu.core.graphql.ControllerMappingsQuery
 import media.sovereign.sovemu.core.graphql.ControlsQuery
 import media.sovereign.sovemu.core.graphql.CreateCollectionMutation
@@ -94,11 +96,13 @@ import media.sovereign.sovemu.core.graphql.StartProgressQuery
 import media.sovereign.sovemu.core.graphql.StopSessionMutation
 import media.sovereign.sovemu.core.graphql.SystemGamesQuery
 import media.sovereign.sovemu.core.graphql.SystemsQuery
+import media.sovereign.sovemu.core.graphql.TestConnectionMutation
 import media.sovereign.sovemu.core.graphql.ViewerQuery
 import media.sovereign.sovemu.core.graphql.type.ClientCapabilitiesInput
 import media.sovereign.sovemu.core.graphql.type.ClientEventInput
 import media.sovereign.sovemu.core.graphql.type.ClientEventKind
 import media.sovereign.sovemu.core.graphql.type.DisplayFilter as DisplayFilterValue
+import media.sovereign.sovemu.core.iceServersFromJson
 import media.sovereign.sovemu.core.message
 import media.sovereign.sovemu.core.orThrow
 import media.sovereign.sovemu.core.toControls
@@ -532,6 +536,20 @@ class SovEmuApi(
     /** How far the start [startId] has got; once `READY`, with its session. */
     override suspend fun startProgress(startId: String): StartStatus =
         query(StartProgressQuery(startId)).startProgress.startFields.toStartStatus()
+
+    /**
+     * The STUN servers and the relay (with this player's credentials) for the connection test,
+     * outside a game's start.
+     */
+    suspend fun connectionTestServers(): List<IceServer> =
+        iceServersFromJson(query(ConnectionTestServersQuery()).clientConfig.iceServers)
+
+    /**
+     * The connection test's offer (SDP); the answer (SDP) comes from a peer on a free game port.
+     * A refusal (too many tests) is an [ApiException] with the server's sentence.
+     */
+    suspend fun testConnection(sdp: String): String =
+        mutate(TestConnectionMutation(sdp)).testConnection
 
     /**
      * Sends the complete offer SDP, naming this app ([client]) and saying what this device can

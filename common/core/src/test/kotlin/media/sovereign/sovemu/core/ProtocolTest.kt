@@ -158,8 +158,8 @@ class ProtocolTest {
         Protocol.decodeControl(cases("control_out").first { it["name"] == name }["json"] as String)
 
     @Test
-    fun `link, pipeline, loading and notice decode as the vectors, an unknown type is ignored`() {
-        assertEquals(6, cases("control_out").size)
+    fun `control messages decode as the vectors, an unknown type is ignored`() {
+        assertEquals(7, cases("control_out").size)
         assertEquals(
             Protocol.Link(
                 state = Protocol.Link.PROBING,
@@ -213,6 +213,16 @@ class ProtocolTest {
             Protocol.Notice("slow_connection", "Slow connection. Playing at a lower quality."),
             controlOut("notice"),
         )
+        assertEquals(
+            Protocol.TestResult(
+                "limited",
+                "Games will play here, at a lower picture quality: they would start at " +
+                    "6.5 Mbit/s, of the 12.5 Mbit/s this server sends at most.",
+            ),
+            controlOut("test_result"),
+        )
+        // Nothing to show: no verdict.
+        assertNull(Protocol.decodeControl("""{"type":"test_result","level":"good"}"""))
         assertNull(controlOut("unknown type"))
     }
 
