@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -96,6 +99,9 @@ fun NavFrame(
     // Only the dock's column can be drawn under; the tab bar always keeps the screen clear.
     val under = underNav && wide
     val brand = rememberBrandLine(if (wide && !under) DOCK else 0.dp)
+    // The tab bar is drawn above the system's navigation bar, so on a phone it takes that much
+    // more than its own height: the screen keeps clear of both, or its last rows stay under it.
+    val tabBar = TAB_BAR + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(
         modifier
             .fillMaxSize()
@@ -112,7 +118,7 @@ fun NavFrame(
                 .fillMaxSize()
                 .padding(
                     start = if (wide && !under) DOCK else 0.dp,
-                    bottom = if (wide) 0.dp else 56.dp,
+                    bottom = if (wide) 0.dp else tabBar,
                 ),
         ) {
             CompositionLocalProvider(
@@ -125,7 +131,7 @@ fun NavFrame(
         val gutter = if (wide) {
             Modifier.fillMaxHeight().width(DOCK)
         } else {
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp)
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(tabBar)
         }
         // A screen under the dock dims its own column with its scrim.
         if (!under) NavGutterScrim(dimmer, gutter)
@@ -276,7 +282,7 @@ private fun TabBar(
             .fillMaxWidth()
             .background(Sov.Glass)
             .navigationBarsPadding()
-            .height(56.dp)
+            .height(TAB_BAR)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -412,3 +418,6 @@ private fun MenuRow(
     colors = MenuDefaults.itemColors(textColor = Sov.Slate300),
     modifier = Modifier.height(40.dp),
 )
+
+/** The tab bar's own height, above the system's navigation bar. */
+private val TAB_BAR = 56.dp
