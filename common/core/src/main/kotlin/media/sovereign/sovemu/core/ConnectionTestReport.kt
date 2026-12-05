@@ -30,7 +30,29 @@ sealed interface ConnectionResult {
 }
 
 /** How a run is getting on: connecting, then measuring, with the check's reports as they come. */
-data class TestProgress(val measuring: Boolean, val link: Protocol.Link?)
+data class TestProgress(val measuring: Boolean, val link: Protocol.Link?) {
+    /**
+     * How far the run has got, 0 to 1, for its progress bar: connecting takes the first tenth,
+     * the server's check most of the rest (its time against its budget, from `link`), and the
+     * last pings, once the check is done, the end. A check that stops early (at the ceiling)
+     * jumps ahead.
+     */
+    val fraction: Float
+        get() {
+            if (!measuring) return CONNECTING
+            val link = link ?: return MEASURING
+            if (link.state == Protocol.Link.DONE) return CHECKED
+            if (link.budgetMs <= 0) return MEASURING
+            val checked = (link.elapsedMs.toFloat() / link.budgetMs).coerceIn(0f, 1f)
+            return MEASURING + (CHECKED - MEASURING) * checked
+        }
+
+    private companion object {
+        const val CONNECTING = 0.05f
+        const val MEASURING = 0.1f
+        const val CHECKED = 0.95f
+    }
+}
 
 /** The pings' round trips: sent and received by sequence number, on one clock (ms). */
 class PingMeter {
