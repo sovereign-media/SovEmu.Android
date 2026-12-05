@@ -63,6 +63,8 @@ object AccountText {
 
     const val MUSIC = "Music"
     const val MUSIC_HINT = "Plays menu music while you browse."
+    const val MUSIC_VOLUME = "Music volume"
+    const val MUSIC_VOLUME_HINT = "How loud the menu music plays."
     const val CONTROLLERS = "Controllers"
     const val CONTROLLERS_HINT = "Map buttons for each system."
     const val DISPLAY_FILTERS = "Display filters"

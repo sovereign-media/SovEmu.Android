@@ -3,6 +3,7 @@ package media.sovereign.sovemu.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,17 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import media.sovereign.sovemu.core.AccountText
 import media.sovereign.sovemu.core.LaunchText
+import media.sovereign.sovemu.core.MusicVolume
 import media.sovereign.sovemu.core.ProfileFacts
 
 // The TV's Account screen, after Sovereign's ten-foot Account (layout B): on Profile, the identity
@@ -54,6 +67,7 @@ private fun tabKey(tab: AccountTab) = "account:tab:${tab.name}"
 private const val CHANGE_USER = "account:change-user"
 private const val SIGN_OUT = "account:sign-out"
 private const val MUSIC = "account:music"
+private const val MUSIC_VOLUME = "account:music-volume"
 private const val CONTROLLERS = "account:controllers"
 private const val DISPLAY_FILTERS = "account:display-filters"
 private const val CONNECTION_TEST = "account:connection-test"
@@ -174,6 +188,13 @@ fun AccountScreen(profile: ProfileFacts, uptime: String, nav: Nav, modifier: Mod
                             .focusRequester(firstSetting)
                             .remembersFocus(memory, MUSIC),
                     ) { SovSwitch(nav.music()) }
+                    if (nav.music()) {
+                        VolumeRow(
+                            nav.musicVolume(),
+                            nav.setMusicVolume,
+                            modifier = edge.remembersFocus(memory, MUSIC_VOLUME),
+                        )
+                    }
                     SettingRow(
                         Lucide.Gamepad2,
                         AccountText.CONTROLLERS,
@@ -431,6 +452,77 @@ private fun SettingRow(
             )
         }
         control()
+    }
+}
+
+/**
+ * The music's volume, under its switch while music is on: left and right on the remote move it
+ * in 5% steps, shown as a bar and the percentage. The row keeps the focus while they do; up and
+ * down leave it as from any other row.
+ */
+@Composable
+private fun VolumeRow(volume: Float, onChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(10.dp)
+    val label = MusicVolume.label(volume)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .focusHalo({ focused }, 10.dp)
+            .clip(shape)
+            .background(if (focused) Sov.FocusFill else Color.Transparent)
+            .onPreviewKeyEvent { event ->
+                val steps = when (event.key) {
+                    Key.DirectionLeft -> -1
+                    Key.DirectionRight -> 1
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (event.type == KeyEventType.KeyDown) onChange(MusicVolume.step(volume, steps))
+                true
+            }
+            .semantics(mergeDescendants = true) {
+                contentDescription = AccountText.MUSIC_VOLUME
+                stateDescription = label
+                progressBarRangeInfo = ProgressBarRangeInfo(volume, 0f..1f)
+                setProgress {
+                    onChange(MusicVolume.step(it, 0))
+                    true
+                }
+            }
+            .focusable(interactionSource = source)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LucideIcon(Lucide.Volume2, tint = if (focused) Color.White else Sov.Slate400, size = 20.dp)
+        Column(Modifier.weight(1f)) {
+            Text(AccountText.MUSIC_VOLUME, color = Color.White, style = SovType.RowLabel)
+            Text(
+                AccountText.MUSIC_VOLUME_HINT,
+                color = Sov.Slate400,
+                style = SovType.RowHint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(Modifier.width(160.dp).height(6.dp).clip(CircleShape).background(Sov.Hairline)) {
+            Box(
+                Modifier
+                    .fillMaxWidth(volume)
+                    .height(6.dp)
+                    .background(if (focused) Color.White else Sov.Accent),
+            )
+        }
+        Text(
+            label,
+            color = Sov.Slate200,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(48.dp),
+        )
     }
 }
 

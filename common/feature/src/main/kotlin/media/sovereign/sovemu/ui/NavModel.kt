@@ -3,6 +3,7 @@ package media.sovereign.sovemu.ui
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import media.sovereign.sovemu.core.MusicVolume
 import media.sovereign.sovemu.core.SystemSummary
 
 /** Which section a screen belongs to, lit in the navigation. */
@@ -29,6 +30,9 @@ class Nav(
     val displayFilters: () -> Unit = {},
     /** *Connection test*: how a game's stream reaches this device (SovEmu#395). */
     val connectionTest: () -> Unit = {},
+    /** The music's volume, 0 to 1, and its slider. */
+    val musicVolume: () -> Float = { MusicVolume.DEFAULT },
+    val setMusicVolume: (Float) -> Unit = {},
 )
 
 /** Up to two initials for an account's avatar: "Bruce Lee" → "BL", "mum" → "M". */

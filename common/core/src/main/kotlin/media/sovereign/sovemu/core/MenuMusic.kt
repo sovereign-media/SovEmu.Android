@@ -1,5 +1,6 @@
 package media.sovereign.sovemu.core
 
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 // The menus' music as the server lists it (`menuMusic`): no client ships its own tracks. Each URL
@@ -19,6 +20,25 @@ data class MenuTrack(
 ) {
     /** The artist the now-playing toast names: none when blank. */
     val shownArtist: String? get() = artist?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+/**
+ * The music's volume, as every client keeps it: 0 to 1, moved in steps of 5%, three quarters until
+ * the player picks one. Music itself plays by default only on a TV.
+ */
+object MusicVolume {
+    const val DEFAULT = 0.75f
+    const val STEP = 0.05f
+
+    /** [volume] as the player can hear it: within 0 to 1, and the default for an unusable one. */
+    fun clamp(volume: Float): Float = if (volume.isNaN()) DEFAULT else volume.coerceIn(0f, 1f)
+
+    /** [volume] moved [steps] steps of [STEP] (negative: quieter), onto the steps' grid. */
+    fun step(volume: Float, steps: Int): Float =
+        clamp(((clamp(volume) / STEP).roundToInt() + steps) * STEP)
+
+    /** What the slider shows: "75%". */
+    fun label(volume: Float): String = "${(clamp(volume) * 100).roundToInt()}%"
 }
 
 /** How old the list may get before it is read again. */
