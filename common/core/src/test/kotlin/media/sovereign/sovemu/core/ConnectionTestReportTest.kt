@@ -101,6 +101,27 @@ class ConnectionTestReportTest {
     }
 
     @Test
+    fun `the progress bar follows the phases and the server's check`() {
+        val probing = Protocol.Link(
+            state = Protocol.Link.PROBING,
+            elapsedMs = 5000,
+            budgetMs = 10_000,
+        )
+        assertEquals(0.05f, TestProgress(measuring = false, link = null).fraction, 1e-6f)
+        assertEquals(0.1f, TestProgress(measuring = true, link = null).fraction, 1e-6f)
+        assertEquals(0.525f, TestProgress(true, probing).fraction, 1e-6f)
+        // Past its budget (a late report) it stops short of the end, which the pings fill.
+        assertEquals(0.95f, TestProgress(true, probing.copy(elapsedMs = 12_000)).fraction, 1e-6f)
+        assertEquals(
+            0.95f,
+            TestProgress(true, probing.copy(state = Protocol.Link.DONE)).fraction,
+            1e-6f,
+        )
+        // An older worker gives no budget: the bar holds where measuring starts.
+        assertEquals(0.1f, TestProgress(true, probing.copy(budgetMs = 0)).fraction, 1e-6f)
+    }
+
+    @Test
     fun `says what it measures while it measures`() {
         assertEquals("Measuring the connection…", ConnectionTestText.measuring(0))
         assertEquals("Measuring the connection… 7.4 Mbit/s", ConnectionTestText.measuring(7400))

@@ -23,7 +23,7 @@ import media.sovereign.sovemu.core.ConnectionTestText
 
 /**
  * The connection test on a phone or tablet (SovEmu#395), from the Account screen's settings:
- * one card, at most 560 dp wide and centred, with the title, the content both surfaces show and
+ * one card, at most 560 dp wide and centred both ways, with the title, the content both surfaces show and
  * the button. Back (the system's) leaves, and stops a run under way.
  */
 @Composable
@@ -32,12 +32,11 @@ fun ConnectionTestScreen(
     onRun: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    Box(modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+        // Centred in the screen; the card scrolls only when it is taller than the screen.
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .clip(RoundedCornerShape(16.dp))
                 .background(Sov.Panel.copy(alpha = 0.8f))
                 .border(1.dp, Sov.Edge, RoundedCornerShape(16.dp))
