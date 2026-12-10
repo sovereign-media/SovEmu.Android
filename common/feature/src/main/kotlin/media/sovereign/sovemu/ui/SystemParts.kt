@@ -567,7 +567,7 @@ private fun SaveThumb(s: SaveSlot, onClick: () -> Unit) {
                     Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LucideIcon(PlayFilled, size = 22.dp)
+                    LucideIcon(Lucide.PlayFilled, size = 22.dp)
                 }
             }
         }
