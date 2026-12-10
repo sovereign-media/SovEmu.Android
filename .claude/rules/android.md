@@ -27,7 +27,9 @@ A module depends only on those below it; the graph is in `settings.gradle.kts`.
   Compose.
 - **`:common:stream`**: `Stream` and `StreamView` (the WebRTC session), the low-latency decoder
   factory, `Controller` (the pads) and `InputPresence`. The only module with WebRTC.
-- **`:common:designsystem`**: the theme and colours (`Ui.kt`), Lucide icons, focus, and widgets
+- **`:common:designsystem`**: the theme and colours (`Ui.kt`), Lucide icons (`Lucide.kt`, generated
+  by SovEmu's `icons/generate.mjs` at the web's Lucide version: add an icon there, never here, and
+  never a Material icon), focus, and widgets
   that know nothing of the server or of one surface. Anything that loads from the server (`Art`,
   `VideoSnap`, `Decorated`, `EsrbBadge`) is in `:common:feature`, with `LocalApi`.
 - **`:common:ui-tv`** and **`:common:ui-mobile`**: each surface's own widgets, as Sovereign's

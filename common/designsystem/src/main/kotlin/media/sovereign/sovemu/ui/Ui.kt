@@ -37,12 +37,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -114,27 +111,6 @@ object Sov {
 
     /** A failure's box, behind its [Red300] text. */
     val ErrorFill = Red500.copy(alpha = 0.15f)
-}
-
-/** Lucide's play, filled (`fill-current` on the web's Play buttons). */
-val PlayFilled: ImageVector by lazy {
-    ImageVector.Builder(
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    )
-        .addPath(
-            pathData = addPathNodes(
-                "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7" +
-                    "A2 2 0 0 1 5 19z",
-            ),
-            fill = SolidColor(Color.Black),
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
-            strokeLineJoin = StrokeJoin.Round,
-        )
-        .build()
 }
 
 private val colours = HashMap<String, Color>()
@@ -296,7 +272,11 @@ fun SovButton(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         if (icon != null) {
-            LucideIcon(if (filledIcon) PlayFilled else icon, tint = iconTint ?: fg, size = 18.dp)
+            LucideIcon(
+                if (filledIcon) Lucide.PlayFilled else icon,
+                tint = iconTint ?: fg,
+                size = 18.dp,
+            )
         }
         Text(
             label,
