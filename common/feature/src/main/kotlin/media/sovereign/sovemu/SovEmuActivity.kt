@@ -122,12 +122,7 @@ abstract class SovEmuActivity : ComponentActivity() {
         // Compose paints every pixel: the window's own background would be a wasted full-screen
         // fill on every frame (fill rate is what a TV's GPU runs out of first).
         window.setBackgroundDrawable(null)
-        // Joystick motion is batched to the display's frame by default, so a D-pad that reports
-        // as hat axes (Xbox, DualSense) and the sticks reached the game up to a frame late.
-        // Unbuffered, each event is dispatched as it arrives (API 30+; Fire OS 7 keeps batching).
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.decorView.requestUnbufferedDispatch(InputDevice.SOURCE_JOYSTICK)
-        }
+        unbufferedJoystick()
         ClientEvents.attach(this, clientInfo, api, lifecycleScope)
         // WebRTC's factory and the device's decoders, ready before the first game asks: once the
         // first frame is drawn (loading its library and listing the codecs took CPU the first
@@ -160,6 +155,7 @@ abstract class SovEmuActivity : ComponentActivity() {
             onMusic = ::updateMusic,
             keepScreenOn = { on ->
                 if (on) {
+                    unbufferedJoystick()
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 } else {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -246,6 +242,20 @@ abstract class SovEmuActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Joystick motion is batched to the display's frame by default, so a D-pad that reports as
+     * hat axes (Xbox, DualSense) and the sticks reached the game up to a frame late. Unbuffered,
+     * each event is dispatched as it arrives (API 30+; Fire OS 7 keeps batching, and the
+     * controller reads each batch's history). A view group works its request out again from its
+     * focused child whenever a descendant asks for its own, which would drop the window's: asked
+     * again whenever a game starts and the window gets the focus back (a no-op when it stands).
+     */
+    private fun unbufferedJoystick() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.decorView.requestUnbufferedDispatch(InputDevice.SOURCE_JOYSTICK)
+        }
+    }
+
     private fun say(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
@@ -272,6 +282,7 @@ abstract class SovEmuActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) unbufferedJoystick()
         if (!hasFocus && shell.playing) controller.lostFocus()
     }
 
@@ -302,11 +313,9 @@ abstract class SovEmuActivity : ComponentActivity() {
             if (event.action == KeyEvent.ACTION_UP) controller.requestMenu()
             return true
         }
-        if (shell.playing && controller.toGame && event.keyCode != KeyEvent.KEYCODE_BACK &&
-            controller.onKey(event)
-        ) {
-            return true
-        }
+        // A controller's Back is its Select there (Keys.isPadBack); a remote's, a keyboard's or
+        // the phone's opens the menu (the player's BackHandler).
+        if (shell.playing && controller.toGame && controller.onKey(event)) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -316,18 +325,3 @@ abstract class SovEmuActivity : ComponentActivity() {
         return super.dispatchGenericMotionEvent(event)
     }
 }
-
-private fun stickMoved(e: MotionEvent): Boolean {
-    for (axis in STICK_AXES) if (kotlin.math.abs(e.getAxisValue(axis)) > 0.5f) return true
-    return false
-}
-
-/** The axes [stickMoved] looks at: made once, not on every motion event. */
-private val STICK_AXES = intArrayOf(
-    MotionEvent.AXIS_X,
-    MotionEvent.AXIS_Y,
-    MotionEvent.AXIS_Z,
-    MotionEvent.AXIS_RZ,
-    MotionEvent.AXIS_HAT_X,
-    MotionEvent.AXIS_HAT_Y,
-)

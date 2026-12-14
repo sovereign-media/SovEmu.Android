@@ -294,6 +294,126 @@ class ControllersTest {
         assertFalse(mixer.keyUsed("Escape")) // unbound: falls through to Back (the menu)
     }
 
+    // --- Presses between reads (docs/GAMEPLAY.md §4) ------------------------------------------
+
+    private fun padMixer() = InputMixer().apply {
+        connect(5, "Pad", ControllerModel("xbox", Family.XBOX))
+    }
+
+    private fun pumpRead(mixer: InputMixer) = InputMixer.Snapshot().also { mixer.read(it, true) }
+
+    @Test
+    fun aPressLetGoBeforeThePumpReadsIsInItsNextReadOnly() {
+        val mixer = padMixer()
+        mixer.pad(5, "south", true)
+        mixer.pad(5, "south", false)
+        assertEquals("held state alone has nothing", 0, mixer.read().ports[0])
+        assertEquals(Button.B.bit, pumpRead(mixer).ports[0])
+        assertEquals("the read forgot it", 0, pumpRead(mixer).ports[0])
+    }
+
+    @Test
+    fun aPressGoesThroughTheMappingAndAHeldOneIsNotPressedAgain() {
+        val mixer = padMixer()
+        mixer.setMapping("xbox", Mapping.of(listOf(Binding("south", Button.A))))
+        mixer.pad(5, "south", true)
+        assertEquals(Button.A.bit, pumpRead(mixer).ports[0])
+        // A key's repeat while held is no new press.
+        mixer.pad(5, "south", true)
+        mixer.pad(5, "south", false)
+        assertEquals(0, pumpRead(mixer).ports[0])
+    }
+
+    @Test
+    fun hatTriggerStickKeyAndTouchTapsAreLatched() {
+        val mixer = padMixer()
+        mixer.padAxes(5, setOf("up", "r2"), 0f, 0f, Protocol.Analog.CENTRED)
+        mixer.padAxes(5, emptySet(), -1f, 0f, Protocol.Analog.CENTRED)
+        mixer.padAxes(5, emptySet(), 0f, 0f, Protocol.Analog.CENTRED)
+        mixer.key("KeyZ", true)
+        mixer.key("KeyZ", false)
+        mixer.touch(Button.START, true)
+        mixer.touch(Button.START, false)
+        val r = pumpRead(mixer)
+        assertEquals(
+            Button.UP.bit or Button.R2.bit or Button.LEFT.bit or Button.B.bit or Button.START.bit,
+            r.ports[0],
+        )
+        assertEquals(0, pumpRead(mixer).ports[0])
+    }
+
+    @Test
+    fun padAxesSaysWhetherButtonsChanged() {
+        val mixer = padMixer()
+        val a = Protocol.Analog(lx = 9_000)
+        assertFalse(mixer.padAxes(5, emptySet(), 0.2f, 0f, a))
+        assertFalse(mixer.padAxes(5, emptySet(), 0.3f, 0f, a))
+        assertTrue(mixer.padAxes(5, setOf("l2"), 0.3f, 0f, a))
+        assertTrue(mixer.padAxes(5, setOf("l2"), 0.9f, 0f, a))
+    }
+
+    @Test
+    fun latchedPressesKeepTheHotkeys() {
+        val mixer = padMixer()
+        mixer.pad(5, "select", true)
+        mixer.pad(5, "r1", true)
+        mixer.pad(5, "south", true)
+        mixer.pad(5, "south", false)
+        val r = pumpRead(mixer)
+        assertTrue(r.fastForward)
+        assertEquals("the combo is kept from the game", Button.B.bit, r.ports[0])
+    }
+
+    @Test
+    fun releaseForgetsPresses() {
+        val mixer = padMixer()
+        mixer.pad(5, "south", true)
+        mixer.release()
+        assertEquals(0, pumpRead(mixer).ports[0])
+    }
+
+    // --- A pad's Back as its Select ----------------------------------------------------------
+
+    @Test
+    fun onlyAPadsOwnBackIsItsSelect() {
+        val back = Keys.Android.BACK
+        assertTrue(Keys.isPadBack(back, 0, fromPad = true))
+        assertFalse("a remote's or keyboard's Back", Keys.isPadBack(back, 0, fromPad = false))
+        assertFalse(
+            "Android's fallback for an unhandled B",
+            Keys.isPadBack(back, Keys.FLAG_FALLBACK, fromPad = true),
+        )
+        assertFalse(Keys.isPadBack(Keys.Android.BUTTON_SELECT, 0, fromPad = true))
+    }
+
+    @Test
+    fun aPadsBackIsSelectThroughTheMappingAndHotkeys() {
+        val mixer = padMixer()
+        mixer.padBack(5, true)
+        assertEquals(Button.SELECT.bit, mixer.read().ports[0])
+        mixer.pad(5, "start", true)
+        assertTrue("Back+Start opens the menu", mixer.read().menu)
+        mixer.release()
+        mixer.setMapping("xbox", Mapping.of(listOf(Binding("select", Button.X))))
+        mixer.padBack(5, true)
+        assertEquals("mapped as select is", Button.X.bit, mixer.read().ports[0])
+    }
+
+    @Test
+    fun aPadWithBackAndSelectHoldsSelectWhileEitherIs() {
+        val mixer = padMixer()
+        mixer.pad(5, "select", true)
+        mixer.padBack(5, true)
+        mixer.pad(5, "select", false)
+        assertEquals(Button.SELECT.bit, mixer.read().ports[0])
+        mixer.padBack(5, false)
+        assertEquals(0, mixer.read().ports[0])
+        // A tap of Back between reads is a press.
+        mixer.padBack(5, true)
+        mixer.padBack(5, false)
+        assertEquals(Button.SELECT.bit, pumpRead(mixer).ports[0])
+    }
+
     // --- Players ----------------------------------------------------------------------------
 
     @Test

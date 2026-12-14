@@ -12,8 +12,14 @@ object InputPumpDefaults {
      */
     const val RESEND_MS = 16L
 
-    /** Copies of each change after the first. */
+    /** Copies of each change of buttons, hotkeys or players after the first. */
     const val RESENDS = 2
+
+    /**
+     * Sticks and triggers that move are sent at most this often: a stick reports up to 250
+     * times a second, and the game reads once a frame. A button change is never held back.
+     */
+    const val ANALOG_MS = 4L
 }
 
 /**
@@ -22,10 +28,12 @@ object InputPumpDefaults {
  * thread ([tick]) and tested on the JVM.
  *
  * Every packet is the whole state: every port's buttons, fast-forward and rewind, and the sticks
- * while any is off-centre. It goes on any change and every [InputPumpDefaults.HEARTBEAT_MS]; a
- * change is sent again [InputPumpDefaults.RESENDS] times, a frame apart, with the same number
- * (a stick coming back to centre included), so one lost packet costs a frame rather than a
- * heartbeat. A change is stamped with the time of the input event that made it, so the round
+ * while any is off-centre. It goes on any change and every [InputPumpDefaults.HEARTBEAT_MS]. A
+ * change of buttons, hotkeys or players (and sticks coming to rest or leaving it, after which no
+ * motion may follow) is sent again [InputPumpDefaults.RESENDS] times, a frame apart, with the
+ * same number, so one lost packet costs a frame rather than a heartbeat. A stick moving is sent
+ * once, at most every [InputPumpDefaults.ANALOG_MS]: its next movement, or the heartbeat, replaces
+ * a lost one. A change is stamped with the time of the input event that made it, so the round
  * trip measured from its ack includes the hop from the event to the pump. Each connection has
  * its own pump, numbered from 1 (the worker starts again with each new client). Ports in use
  * only grow during a session, so a player who disconnects is sent released rather than left
@@ -70,9 +78,14 @@ class InputPump(private val send: (ByteArray) -> Unit) {
         val analog = List(count) {
             if (paused) Protocol.Analog.CENTRED else reading.analog[it]
         }.takeIf { all -> all.any { !it.centred } }
-        val changed = hotkeys != sentHotkeys || count != sentCount ||
-            !buttons.sameAs(sent, count) || analog != sentAnalog
-        if (changed || nowMs - lastSend >= InputPumpDefaults.HEARTBEAT_MS) {
+        // Sticks coming to rest (or leaving it) are a change worth copies: no motion may follow.
+        val buttonsChanged = hotkeys != sentHotkeys || count != sentCount ||
+            !buttons.sameAs(sent, count) || (analog == null) != (sentAnalog == null)
+        val analogChanged = analog != sentAnalog
+        val changed = buttonsChanged || analogChanged
+        val heartbeat = nowMs - lastSend >= InputPumpDefaults.HEARTBEAT_MS
+        val analogDue = analogChanged && nowMs - lastSend >= InputPumpDefaults.ANALOG_MS
+        if (buttonsChanged || analogDue || heartbeat) {
             // A change carries its event's time; a heartbeat, now. An event older than a
             // heartbeat is not this change's.
             val stamp = eventMs
@@ -94,10 +107,13 @@ class InputPump(private val send: (ByteArray) -> Unit) {
             sentHotkeys = hotkeys
             sentAnalog = analog
             lastSend = nowMs
-            if (changed) {
+            if (buttonsChanged) {
                 resend = packet
                 resendsLeft = InputPumpDefaults.RESENDS
                 resendAt = nowMs + InputPumpDefaults.RESEND_MS
+            } else if (resendsLeft > 0) {
+                // The copies still due carry this newer state (the worker drops an older number).
+                resend = packet
             }
         } else if (resendsLeft > 0 && nowMs >= resendAt) {
             resend?.let(send)
@@ -107,6 +123,8 @@ class InputPump(private val send: (ByteArray) -> Unit) {
 
         var next = lastSend + InputPumpDefaults.HEARTBEAT_MS
         if (resendsLeft > 0) next = minOf(next, resendAt)
+        // A stick movement held back: sent once its interval is up.
+        if (analog != sentAnalog) next = minOf(next, lastSend + InputPumpDefaults.ANALOG_MS)
         return (next - nowMs).coerceAtLeast(1)
     }
 
