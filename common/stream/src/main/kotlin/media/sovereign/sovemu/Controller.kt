@@ -361,12 +361,18 @@ class Controller {
     private var menuHeld = false
     private val menuCheck = InputMixer.Snapshot()
 
-    /** An input changed at [atMs]: Select+Start's press asks for the menu, and the pump wakes. */
-    private fun changed(atMs: Long) {
+    /**
+     * An input changed at [atMs]: Select+Start's press asks for the menu, and the pump wakes.
+     * Checked on every change of [buttons] (each key, the hat, a trigger or a stick crossing its
+     * line), as it happens, so no press is missed; a stick merely moving costs no read.
+     */
+    private fun changed(atMs: Long, buttons: Boolean = true) {
         changedAtMs = atMs
-        mixer.read(menuCheck)
-        if (menuCheck.menu && !menuHeld) requestMenu()
-        menuHeld = menuCheck.menu
+        if (buttons) {
+            mixer.read(menuCheck)
+            if (menuCheck.menu && !menuHeld) requestMenu()
+            menuHeld = menuCheck.menu
+        }
         wake()
     }
 
@@ -380,6 +386,11 @@ class Controller {
             else -> return false
         }
         val id = event.deviceId
+        // A pad's Back is its Select while playing; anyone else's opens the menu.
+        if (Keys.isPadBack(event.keyCode, event.flags, mixer.isPad(id))) {
+            mixer.padBack(id, down)
+            return true
+        }
         if (padDevice(id, event.keyCode)) {
             // BACK, the guide button and anything else unnamed stay the system's.
             val input = Keys.padInput(event.keyCode) ?: return false
@@ -395,11 +406,13 @@ class Controller {
         return true
     }
 
-    /** Sticks, triggers and the hat from a joystick. Returns true if consumed. */
-    fun onMotion(event: MotionEvent): Boolean =
-        motion(event).also { if (it) changed(event.eventTime) }
-
-    private fun motion(event: MotionEvent): Boolean {
+    /**
+     * Sticks, triggers and the hat from a joystick. Returns true if consumed. Where Android
+     * batches joystick motion to the display's frame (before Android 11, Fire OS 7 included, or
+     * without unbuffered dispatch), one event carries the samples since the last as its history:
+     * each is fed in, oldest first, so a hat or trigger tapped inside one frame is still a press.
+     */
+    fun onMotion(event: MotionEvent): Boolean {
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK)) return false
         val id = event.deviceId
         if (!mixer.isPad(id)) {
@@ -408,39 +421,50 @@ class Controller {
             connectPad(id, d)
             publish()
         }
-        val sx = event.getAxisValue(MotionEvent.AXIS_X)
-        val sy = event.getAxisValue(MotionEvent.AXIS_Y)
-        val analog = Protocol.Analog(
-            lx = stick(sx),
-            ly = stick(sy),
-            rx = stick(event.getAxisValue(MotionEvent.AXIS_Z)),
-            ry = stick(event.getAxisValue(MotionEvent.AXIS_RZ)),
-            l2 = trigger(leftTrigger(event)),
-            r2 = trigger(rightTrigger(event)),
-        )
-        mixer.padAxes(id, axes(event), sx, sy, analog)
+        var buttons = false
+        for (h in 0 until event.historySize) buttons = sample(id, event, h) or buttons
+        buttons = sample(id, event, CURRENT) or buttons
+        changed(event.eventTime, buttons)
         return true
     }
 
-    private fun leftTrigger(e: MotionEvent) =
-        maxOf(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE))
-    private fun rightTrigger(e: MotionEvent) =
-        maxOf(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS))
+    /** One of [e]'s samples ([CURRENT], or a historical one) into the mixer: whether it pressed. */
+    private fun sample(id: Int, e: MotionEvent, pos: Int): Boolean {
+        val sx = e.axis(MotionEvent.AXIS_X, pos)
+        val sy = e.axis(MotionEvent.AXIS_Y, pos)
+        val analog = Protocol.Analog(
+            lx = stick(sx),
+            ly = stick(sy),
+            rx = stick(e.axis(MotionEvent.AXIS_Z, pos)),
+            ry = stick(e.axis(MotionEvent.AXIS_RZ, pos)),
+            l2 = trigger(leftTrigger(e, pos)),
+            r2 = trigger(rightTrigger(e, pos)),
+        )
+        return mixer.padAxes(id, axes(e, pos), sx, sy, analog)
+    }
+
+    private fun MotionEvent.axis(axis: Int, pos: Int) =
+        if (pos == CURRENT) getAxisValue(axis) else getHistoricalAxisValue(axis, pos)
+
+    private fun leftTrigger(e: MotionEvent, pos: Int = CURRENT) =
+        maxOf(e.axis(MotionEvent.AXIS_LTRIGGER, pos), e.axis(MotionEvent.AXIS_BRAKE, pos))
+    private fun rightTrigger(e: MotionEvent, pos: Int = CURRENT) =
+        maxOf(e.axis(MotionEvent.AXIS_RTRIGGER, pos), e.axis(MotionEvent.AXIS_GAS, pos))
 
     /**
      * The hat as `up`/`down`/`left`/`right`, the analog triggers as `l2`/`r2`. Asked of each
      * motion event twice (the remap screen's capture keeps what is held, then the game), which
      * costs a few comparisons: nothing is made unless something is over the line.
      */
-    private fun axes(e: MotionEvent): Set<String> = axisInputs(
-        e.getAxisValue(MotionEvent.AXIS_HAT_X),
-        e.getAxisValue(MotionEvent.AXIS_HAT_Y),
-        leftTrigger(e),
-        rightTrigger(e),
-        e.getAxisValue(MotionEvent.AXIS_X),
-        e.getAxisValue(MotionEvent.AXIS_Y),
-        e.getAxisValue(MotionEvent.AXIS_Z),
-        e.getAxisValue(MotionEvent.AXIS_RZ),
+    private fun axes(e: MotionEvent, pos: Int = CURRENT): Set<String> = axisInputs(
+        e.axis(MotionEvent.AXIS_HAT_X, pos),
+        e.axis(MotionEvent.AXIS_HAT_Y, pos),
+        leftTrigger(e, pos),
+        rightTrigger(e, pos),
+        e.axis(MotionEvent.AXIS_X, pos),
+        e.axis(MotionEvent.AXIS_Y, pos),
+        e.axis(MotionEvent.AXIS_Z, pos),
+        e.axis(MotionEvent.AXIS_RZ, pos),
     )
 
     fun setTouch(button: Button, pressed: Boolean) {
@@ -467,8 +491,11 @@ class Controller {
         toGame = true
     }
 
-    /** The controllers' state, into the reader's own [into]. */
-    fun read(into: InputMixer.Snapshot) = mixer.read(into)
+    /**
+     * The controllers' state, into the reader's own [into], for the input pump: with every press
+     * since its last read, even one already let go ([InputMixer.read]'s presses).
+     */
+    fun read(into: InputMixer.Snapshot) = mixer.read(into, presses = true)
 
     private val _menuRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -695,6 +722,9 @@ class Controller {
     companion object {
         private const val TAG = "SovEmu.Input"
         private const val LATENCY_TICK_MS = 100L
+
+        /** A motion event's current sample, as against one of its historical ones. */
+        private const val CURRENT = -1
 
         /** The axes of sticks and analog triggers (not the hat, which is the D-pad). */
         private val ANALOG_AXES = intArrayOf(

@@ -138,4 +138,55 @@ class InputPumpTest {
         assertEquals(0, buttons(packet))
         assertEquals("no hotkeys, no sticks", 0, flags(packet))
     }
+
+    @Test
+    fun `a stick moving is sent once, with no copies`() {
+        reading.analog[0] = Protocol.Analog(lx = 20_000)
+        tick(0)
+        tick(InputPumpDefaults.RESEND_MS)
+        tick(2 * InputPumpDefaults.RESEND_MS)
+        sent.clear()
+        reading.analog[0] = Protocol.Analog(lx = 21_000)
+        val wait = tick(50)
+        assertEquals(1, sent.size)
+        assertEquals("no copy due: the heartbeat", InputPumpDefaults.HEARTBEAT_MS, wait)
+        tick(50 + InputPumpDefaults.RESEND_MS)
+        tick(50 + 2 * InputPumpDefaults.RESEND_MS)
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun `stick movements are coalesced, a button never waits`() {
+        reading.analog[0] = Protocol.Analog(lx = 20_000)
+        tick(0)
+        sent.clear()
+        reading.analog[0] = Protocol.Analog(lx = 21_000)
+        val wait = tick(1)
+        assertTrue("held back", sent.isEmpty())
+        assertEquals(InputPumpDefaults.ANALOG_MS - 1, wait)
+        reading.ports[0] = Button.A.bit
+        tick(2)
+        assertEquals("the button goes at once, with the stick", 1, sent.size)
+        assertEquals(Button.A.bit, buttons(sent[0]))
+        assertEquals(21_000, le(sent[0]).getShort(13).toInt())
+    }
+
+    @Test
+    fun `a stick moving during a press's copies moves the copies on`() {
+        reading.analog[0] = Protocol.Analog(lx = 20_000)
+        tick(0)
+        tick(InputPumpDefaults.RESEND_MS)
+        tick(2 * InputPumpDefaults.RESEND_MS)
+        sent.clear()
+        reading.ports[0] = Button.A.bit
+        tick(100)
+        reading.analog[0] = Protocol.Analog(lx = 21_000)
+        tick(105)
+        tick(100 + InputPumpDefaults.RESEND_MS)
+        tick(100 + 2 * InputPumpDefaults.RESEND_MS)
+        assertEquals(4, sent.size)
+        assertEquals("the copies are the newest state", seq(sent[1]), seq(sent[3]))
+        assertTrue(withSticks(sent[3]))
+        assertEquals(Button.A.bit, buttons(sent[3]))
+    }
 }

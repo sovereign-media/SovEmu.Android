@@ -33,6 +33,8 @@ class KeycodesTest {
             "EQUALS" to (Keys.Android.EQUALS to KeyEvent.KEYCODE_EQUALS),
             "LEFT_BRACKET" to (Keys.Android.LEFT_BRACKET to KeyEvent.KEYCODE_LEFT_BRACKET),
             "RIGHT_BRACKET" to (Keys.Android.RIGHT_BRACKET to KeyEvent.KEYCODE_RIGHT_BRACKET),
+            "BACK" to (Keys.Android.BACK to KeyEvent.KEYCODE_BACK),
+            "FLAG_FALLBACK" to (Keys.FLAG_FALLBACK to KeyEvent.FLAG_FALLBACK),
             "BACKSLASH" to (Keys.Android.BACKSLASH to KeyEvent.KEYCODE_BACKSLASH),
             "SEMICOLON" to (Keys.Android.SEMICOLON to KeyEvent.KEYCODE_SEMICOLON),
             "APOSTROPHE" to (Keys.Android.APOSTROPHE to KeyEvent.KEYCODE_APOSTROPHE),

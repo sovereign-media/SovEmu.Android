@@ -275,6 +275,19 @@ object Keys {
 
     fun bindable(code: String) = code != FAST_FORWARD && code != REWIND
 
+    /**
+     * Whether a key from a controller ([fromPad]: a gamepad, never a TV remote) is its Back key
+     * standing for Select, while a game is played. Many pads send Back for their Select, View or
+     * − button (Amazon's Fire TV pads among them), and would otherwise have no Select, nor
+     * Select+Start. Android's own fallback Back for an unhandled B ([FLAG_FALLBACK]) is not one:
+     * Back from a remote, a keyboard or the phone's gesture still opens the menu.
+     */
+    fun isPadBack(keyCode: Int, flags: Int, fromPad: Boolean): Boolean =
+        fromPad && keyCode == Android.BACK && flags and FLAG_FALLBACK == 0
+
+    /** `KeyEvent.FLAG_FALLBACK`: a key Android made from another that nothing took. */
+    const val FLAG_FALLBACK = 0x400
+
     /** `KEYCODE_BUTTON_*` and `KEYCODE_DPAD_*` from a controller; null for anything else. */
     fun padInput(keyCode: Int): String? = when (keyCode) {
         Android.BUTTON_A -> "south"
@@ -343,6 +356,7 @@ object Keys {
 
     /** `android.view.KeyEvent` constants. */
     object Android {
+        const val BACK = 4
         const val DPAD_UP = 19
         const val DPAD_DOWN = 20
         const val DPAD_LEFT = 21
@@ -643,6 +657,20 @@ class InputMixer {
         var axes: Set<String> = emptySet()
         var stick = 0
         var analog = Protocol.Analog.CENTRED
+
+        /** Its Back key, held as its Select ([padBack]). */
+        var back = false
+
+        /** Inputs, D-pad bits and Back pressed since the pump last read ([read]). */
+        val pressed = HashSet<String>()
+        var stickPressed = 0
+        var backPressed = false
+
+        fun clearPressed() {
+            if (pressed.isNotEmpty()) pressed.clear()
+            stickPressed = 0
+            backPressed = false
+        }
     }
 
     data class Reading(
@@ -663,6 +691,10 @@ class InputMixer {
     private val sources = HashMap<String, String>()
     private val keys = HashSet<String>()
     private var touch = 0
+
+    /** Keys and touch buttons pressed since the pump last read ([read]). */
+    private val keysPressed = HashSet<String>()
+    private var touchPressed = 0
     private var keyboardPresent = false
     private var keyboardPort = 0
     private val keyboardModel = ControllerModel(Controllers.KEYBOARD, Family.GENERIC)
@@ -774,27 +806,55 @@ class InputMixer {
     /** A controller input (`south`, `up` …) pressed or released. */
     fun pad(device: Int, input: String, down: Boolean) = synchronized(lock) {
         val pad = pads[device] ?: return@synchronized
-        if (down) pad.held += input else pad.held -= input
+        if (down) {
+            if (pad.held.add(input)) pad.pressed += input
+        } else {
+            pad.held -= input
+        }
     }
 
-    /** A controller's sticks, triggers and hat. */
+    /**
+     * A controller's Back key pressed or released: its Select ([Keys.isPadBack]), held apart
+     * from a `select` button, so a pad that has both keeps Select held while either is.
+     */
+    fun padBack(device: Int, down: Boolean) = synchronized(lock) {
+        val pad = pads[device] ?: return@synchronized
+        if (down && !pad.back) pad.backPressed = true
+        pad.back = down
+    }
+
+    /**
+     * A controller's sticks, triggers and hat. Returns whether the buttons they press changed
+     * (the hat, a trigger or a stick's direction crossing its line), not merely the analog values.
+     */
     fun padAxes(
         device: Int,
         axes: Set<String>,
         stickX: Float,
         stickY: Float,
         analog: Protocol.Analog,
-    ) = synchronized(lock) {
-        val pad = pads[device] ?: return@synchronized
+    ): Boolean = synchronized(lock) {
+        val pad = pads[device] ?: return@synchronized false
+        val stick = dpadBits(stickX, stickY)
+        val changed = axes != pad.axes || stick != pad.stick
+        if (changed) {
+            for (input in axes) if (input !in pad.axes) pad.pressed += input
+            pad.stickPressed = pad.stickPressed or (stick and pad.stick.inv())
+        }
         pad.axes = axes
-        pad.stick = dpadBits(stickX, stickY)
+        pad.stick = stick
         pad.analog = analog
+        changed
     }
 
     /** A keyboard key, by `KeyboardEvent.code`, pressed or released. */
     fun key(code: String, down: Boolean) = synchronized(lock) {
         keyboardPresent = true
-        if (down) keys += code else keys -= code
+        if (down) {
+            if (keys.add(code)) keysPressed += code
+        } else {
+            keys -= code
+        }
     }
 
     /** Whether the keyboard mapping (or a hotkey) uses this key, so the game should get it. */
@@ -802,6 +862,7 @@ class InputMixer {
         !Keys.bindable(code) || mapping(Controllers.KEYBOARD).button(code) != null
 
     fun touch(button: Button, down: Boolean) = synchronized(lock) {
+        if (down) touchPressed = touchPressed or (button.bit and touch.inv())
         touch = if (down) touch or button.bit else touch and button.bit.inv()
     }
 
@@ -812,9 +873,13 @@ class InputMixer {
             pad.axes = emptySet()
             pad.stick = 0
             pad.analog = Protocol.Analog.CENTRED
+            pad.back = false
+            pad.clearPressed()
         }
         keys.clear()
+        keysPressed.clear()
         touch = 0
+        touchPressed = 0
     }
 
     /**
@@ -843,28 +908,53 @@ class InputMixer {
         )
     }
 
-    /** Reads into [into], overwriting all of it. */
-    fun read(into: Snapshot) = synchronized(lock) {
+    /**
+     * Reads into [into], overwriting all of it. With [presses] (the input pump's read), every
+     * button pressed since the last such read is in it too, even if already let go, and those
+     * presses are then forgotten: the game reads once a frame, and a press and its release that
+     * both land between two reads (the main thread late, a USB pad's reports queued) must still
+     * reach it (docs/GAMEPLAY.md §4). Presses go through the mapping and hotkeys as held input.
+     */
+    fun read(into: Snapshot, presses: Boolean = false) = synchronized(lock) {
         val ports = into.ports
         val analog = into.analog
         ports.fill(0)
         analog.fill(Protocol.Analog.CENTRED)
         var count = 1
-        ports[0] = touch
+        ports[0] = if (presses) touch or touchPressed else touch
         for ((device, pad) in pads) {
-            val port = players.port(device) ?: continue
+            val port = players.port(device)
+            if (port == null) {
+                if (presses) pad.clearPressed()
+                continue
+            }
             val map = mappings[pad.model.id] ?: Mapping.PAD_DEFAULT
             var state = map.buttons(pad.held) or map.buttons(pad.axes)
+            var stick = pad.stick
+            var back = pad.back
+            if (presses) {
+                if (pad.pressed.isNotEmpty()) state = state or map.buttons(pad.pressed)
+                stick = stick or pad.stickPressed
+                back = back || pad.backPressed
+                pad.clearPressed()
+            }
+            if (back) state = state or map.buttons(SELECT_INPUT)
             // Unbound, the left stick doubles as the D-pad (not on a system that reads the sticks).
-            if (!analogSticks && !map.bindsLeftStick) state = state or pad.stick
+            if (!analogSticks && !map.bindsLeftStick) state = state or stick
             ports[port] = ports[port] or state
             analog[port] = mixAnalog(analog[port], pad.analog)
             count = maxOf(count, port + 1)
         }
         if (keyboardPresent) {
             val map = mappings[Controllers.KEYBOARD] ?: Mapping.KEYBOARD_DEFAULT
-            ports[keyboardPort] = ports[keyboardPort] or map.buttons(keys)
+            var state = map.buttons(keys)
+            if (presses && keysPressed.isNotEmpty()) state = state or map.buttons(keysPressed)
+            ports[keyboardPort] = ports[keyboardPort] or state
             count = maxOf(count, keyboardPort + 1)
+        }
+        if (presses) {
+            keysPressed.clear()
+            touchPressed = 0
         }
         val hot = Hotkeys.applyInPlace(ports)
         into.count = count
@@ -896,6 +986,9 @@ class InputMixer {
     companion object {
         /** The device ID [devices] gives the keyboard (Android's device IDs are never this). */
         const val KEYBOARD_DEVICE = Int.MIN_VALUE
+
+        /** What a controller's Back key presses: its `select` input, through its mapping. */
+        private val SELECT_INPUT = listOf("select")
     }
 }
 
